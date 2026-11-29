@@ -1,0 +1,2861 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>魔鬼五子棋 v1.2 · Devil's Gomoku — 單頁免捲動對戰版</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+
+    :root {
+      --bg-paper: #efe8d8;
+      --card-ivory: #faf5e8;
+      --card-sub: #f3ecdc;
+      --ink-dark: #3a2c24;
+      --ink-mid: #6e5a4b;
+      --ink-soft: #968373;
+      --terra: #c97455;
+      --terra-dark: #a95a3e;
+      --terra-soft: #f5e2d9;
+      --slate: #8a9bb0;
+      --slate-dark: #687b92;
+      --slate-soft: #e3e9f0;
+      --line-soft: #d7cbb8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-paper);
+      background-image:
+        linear-gradient(to right, rgba(120, 102, 82, 0.085) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(120, 102, 82, 0.085) 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: var(--ink-dark);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .vintage-frame {
+      border: 2px solid var(--terra);
+      box-shadow: inset 0 0 0 3px var(--bg-paper), inset 0 0 0 4.5px var(--slate);
+    }
+
+    .paper-card {
+      background: var(--card-ivory);
+      border: 1.5px solid #d5c7b2;
+      box-shadow: 3px 0 0 var(--slate), 0 3px 0 var(--terra), 3px 3px 0 #7a6657;
+    }
+
+    .paper-card-soft {
+      background: var(--card-ivory);
+      border: 1.5px solid #d8cbb8;
+      box-shadow: 0 3px 0 rgba(138, 155, 176, 0.35);
+    }
+
+    .paper-btn {
+      background: var(--card-ivory);
+      color: var(--ink-dark);
+      border: 1.5px solid #d5c7b2;
+      box-shadow: 3px 0 0 var(--slate), 0 3px 0 var(--terra), 3px 3px 0 #7a6657;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+    }
+
+    .paper-btn:hover:not(:disabled) {
+      background: #fffcf5;
+      transform: translate(-0.5px, -0.5px);
+    }
+
+    .paper-btn:active:not(:disabled) {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 0 0 var(--slate), 0 1px 0 var(--terra), 1px 1px 0 #7a6657;
+    }
+
+    .terra-btn {
+      background: var(--terra);
+      color: #fffdf9;
+      border: 1.5px solid var(--terra-dark);
+      box-shadow: 0 3px 0 var(--terra-dark);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+    }
+
+    .terra-btn:hover:not(:disabled) {
+      filter: brightness(1.04);
+    }
+
+    .terra-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--terra-dark);
+    }
+
+    .slate-btn {
+      background: var(--slate);
+      color: #fffdf9;
+      border: 1.5px solid var(--slate-dark);
+      box-shadow: 0 3px 0 var(--slate-dark);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+    }
+
+    .slate-btn:hover:not(:disabled) {
+      filter: brightness(1.05);
+    }
+
+    .slate-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--slate-dark);
+    }
+
+    .board-frame {
+      background: var(--card-ivory);
+      border: 2px solid var(--terra);
+      box-shadow:
+        5px 0 0 var(--slate),
+        0 5px 0 var(--terra),
+        5px 5px 0 #7a6657;
+    }
+
+    #boardCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: manipulation;
+      cursor: crosshair;
+      border-radius: 6px;
+    }
+
+    .phase-pill {
+      background: var(--card-sub);
+      border: 1.5px solid #d8cbb8;
+      color: var(--ink-mid);
+      transition: all 0.2s ease;
+    }
+
+    .phase-pill.active {
+      background: var(--terra);
+      border-color: var(--terra-dark);
+      color: #fffdf9;
+      box-shadow: 0 2px 0 var(--terra-dark);
+    }
+
+    .stone-icon-black {
+      background: radial-gradient(circle at 32% 28%, #6d5b4f 0%, #3a2c24 52%, #1f1712 100%);
+      box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25), 0 2px 4px rgba(58, 44, 36, 0.4);
+    }
+
+    .stone-icon-white {
+      background: radial-gradient(circle at 32% 28%, #ffffff 0%, #f8f4ea 60%, #dfd4c2 100%);
+      box-shadow: inset 0 -2px 3px rgba(90, 72, 56, 0.18), 0 2px 4px rgba(58, 44, 36, 0.28);
+    }
+
+    .bid-input::-webkit-inner-spin-button,
+    .bid-input::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .bid-input {
+      -moz-appearance: textfield;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(120, 102, 82, 0.08);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(201, 116, 85, 0.45);
+      border-radius: 999px;
+    }
+
+    @keyframes pulseTerra {
+      0%, 100% { box-shadow: 0 3px 0 var(--terra-dark), 0 0 0 0 rgba(201, 116, 85, 0.45); }
+      50% { box-shadow: 0 3px 0 var(--terra-dark), 0 0 0 7px rgba(201, 116, 85, 0); }
+    }
+
+    .pulse-terra {
+      animation: pulseTerra 2s infinite;
+    }
+
+  </style>
+</head>
+<body class="flex flex-col min-h-screen p-1.5 sm:p-2.5">
+  <div class="vintage-frame flex-1 flex flex-col rounded-xl bg-transparent">
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-xs w-full"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-30 bg-[#f6f0e2]/95 backdrop-blur-md border-b-2 border-[#d8cbb8] rounded-t-lg">
+      <div class="max-w-7xl mx-auto px-3 sm:px-5 h-12 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-[#c97455] border border-[#a95a3e] flex items-center justify-center shadow-sm shrink-0">
+            <i data-lucide="crown" class="w-4 h-4 text-[#fffdf9]"></i>
+          </div>
+          <div class="flex items-center gap-2 min-w-0">
+            <h1 class="text-sm sm:text-base font-black tracking-wide text-[#3a2c24] truncate">魔鬼五子棋 · DEVIL'S GOMOKU</h1>
+            <span class="px-1.5 py-0.5 rounded bg-[#e3e9f0] border border-[#8a9bb0]/70 text-[#3f5268] text-[10px] font-black shrink-0">v1.2</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="roomBadgeBtn" class="hidden paper-btn items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold" title="點擊複製房間連結">
+            <span class="w-2 h-2 rounded-full bg-[#c97455] animate-pulse"></span>
+            <span id="roomBadgeText">房間</span>
+            <i data-lucide="copy" class="w-3.5 h-3.5 text-[#6e5a4b]"></i>
+          </button>
+
+          <button id="soundToggleBtn" class="paper-btn p-1.5 rounded-lg text-[#3a2c24]" title="音效開關" aria-label="音效開關">
+            <i id="soundIcon" data-lucide="volume-2" class="w-4 h-4"></i>
+          </button>
+
+          <button id="rulesBtn" class="paper-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold">
+            <i data-lucide="book-open" class="w-4 h-4 text-[#c97455]"></i>
+            <span class="hidden sm:inline">規則</span>
+          </button>
+
+          <button id="lobbyBtn" class="terra-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold">
+            <i data-lucide="door-open" class="w-4 h-4"></i>
+            <span>大廳 / 房間</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-2.5 sm:px-4 py-2.5 flex flex-col lg:flex-row gap-3 lg:gap-4 items-start">
+      <!-- Left / Center: Board & Phase Bar -->
+      <section class="w-full lg:flex-1 flex flex-col gap-2">
+        <!-- Round & Phase Stepper -->
+        <div class="paper-card-soft rounded-xl px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="roundBadge" class="px-2.5 py-1 rounded-md bg-[#f5e2d9] border border-[#c97455]/50 text-[#9c4c32] text-xs font-extrabold tracking-wider">第 1 回合</span>
+            <span id="modeLabel" class="text-xs text-[#6e5a4b] font-bold">AI 心理博弈</span>
+            <span id="phaseTimerBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#e3e9f0] border border-[#8a9bb0]/60 text-[#3f5268] text-xs font-black tracking-wider">
+              <i data-lucide="timer" class="w-3.5 h-3.5"></i>
+              <span id="phaseTimerText">01:30</span>
+            </span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 w-full sm:w-auto">
+            <div id="stepPlace" class="phase-pill active px-2.5 py-1.5 rounded-lg text-center text-xs font-bold">
+              1. 選擇三子
+            </div>
+            <div id="stepBid" class="phase-pill px-2.5 py-1.5 rounded-lg text-center text-xs font-bold">
+              2. 雙方下注
+            </div>
+            <div id="stepReveal" class="phase-pill px-2.5 py-1.5 rounded-lg text-center text-xs font-bold">
+              3. 結果宣判
+            </div>
+          </div>
+          <div id="timerBarWrap" class="w-full h-1 rounded-full bg-[#e6dcc8] overflow-hidden sm:hidden">
+            <div id="timerBarFill" class="h-full rounded-full bg-[#c97455] transition-all duration-300" style="width: 100%;"></div>
+          </div>
+        </div>
+
+        <!-- Player Scorecards -->
+        <div class="grid grid-cols-2 gap-2">
+          <!-- Black Player Card -->
+          <div id="blackCard" class="paper-card-soft rounded-xl px-2.5 py-2 transition">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-7 h-7 rounded-full stone-icon-black shrink-0 border border-[#2b2019]"></div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span id="blackName" class="text-sm font-extrabold text-[#3a2c24] truncate">黑方（你）</span>
+                    <span id="blackRoleTag" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#f5e2d9] text-[#a95a3e] border border-[#c97455]/45">本回合選子方</span>
+                  </div>
+                  <div id="blackSubStatus" class="text-[11px] text-[#6e5a4b] mt-0.5 font-medium">先手執黑</div>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-[10px] font-bold tracking-wider text-[#6e5a4b]">下注點數</div>
+                <div id="blackPointsDisplay" class="text-lg font-black text-[#c97455]">10</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- White Player Card -->
+          <div id="whiteCard" class="paper-card-soft rounded-xl px-2.5 py-2 transition">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-7 h-7 rounded-full stone-icon-white shrink-0 border border-[#b9ab96]"></div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span id="whiteName" class="text-sm font-extrabold text-[#3a2c24] truncate">白方（AI）</span>
+                    <span id="whiteRoleTag" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#e3e9f0] text-[#4d6178] border border-[#8a9bb0]/60">平手勝出方</span>
+                  </div>
+                  <div id="whiteSubStatus" class="text-[11px] text-[#6e5a4b] mt-0.5 font-medium">後手執白</div>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-[10px] font-bold tracking-wider text-[#6e5a4b]">下注點數</div>
+                <div id="whitePointsDisplay" class="text-lg font-black text-[#968373]">???</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Unified Above-Board Single-Screen Control Docks (v1.2: Zero Scrolling!) -->
+        <!-- Phase 1 Dock Above Board -->
+        <div id="boardPlaceDock" class="paper-card rounded-xl px-2.5 py-1.5 sm:px-3 w-full mx-auto flex flex-wrap items-center justify-between gap-1.5" style="max-width: min(100%, 560px);">
+          <div class="flex items-center gap-1.5 flex-wrap text-xs">
+            <span id="placeDockCounter" class="px-2 py-0.5 rounded bg-[#f5e2d9] border border-[#c97455]/50 text-[#8f442b] font-black text-[11px]">已選 0/3</span>
+            <span id="placeDockSlots" class="text-[#6e5a4b] font-bold text-[11px] sm:text-xs">點選直／橫／斜相連 3 空位</span>
+          </div>
+          <div class="flex items-center gap-1.5 ml-auto">
+            <button id="placeDockClearBtn" type="button" class="paper-btn px-2 py-1 rounded-lg text-[11px] font-bold disabled:opacity-40">清除</button>
+            <button id="placeDockConfirmBtn" type="button" disabled class="terra-btn px-3 py-1 rounded-lg text-xs font-black disabled:opacity-40 disabled:cursor-not-allowed">確認放置</button>
+          </div>
+        </div>
+
+        <!-- Phase 2 Single-Row Bidding Dock Above Board (v1.2) -->
+        <div id="boardBidDock" class="hidden paper-card rounded-xl px-2.5 py-2 sm:px-3 w-full mx-auto space-y-1.5" style="max-width: min(100%, 560px);">
+          <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span id="dockBidderTag" class="px-1.5 py-0.5 rounded bg-[#f5e2d9] border border-[#c97455]/50 text-[#8f442b] font-black">黑方下注</span>
+              <span id="dockAvailText" class="font-extrabold text-[#3a2c24]">可用 10</span>
+              <span id="dockRemainText" class="font-extrabold text-[#4d6178]">剩餘 7（保留+3）</span>
+              <span id="dockTieTip" class="font-bold text-[#4d6178] bg-[#e3e9f0] px-1.5 py-0.5 rounded border border-[#8a9bb0]/50">平手:白方</span>
+            </div>
+            <div class="flex items-center gap-1 ml-auto">
+              <button id="dockZeroBtn" type="button" class="paper-btn px-2 py-0.5 rounded-md text-[11px] font-bold">重設1</button>
+              <button id="dockEvenBtn" type="button" class="paper-btn px-2 py-0.5 rounded-md text-[11px] font-bold">均分</button>
+              <button id="dockSubmitBtn" type="button" class="terra-btn px-2.5 py-1 rounded-md text-xs font-black disabled:opacity-40">鎖定下注</button>
+            </div>
+          </div>
+          <!-- Single Horizontal Row for A, B, C -->
+          <div id="topBidRowContainer" class="grid grid-cols-3 gap-1.5">
+            <!-- Dynamically populated single-row A, B, C steppers -->
+          </div>
+        </div>
+
+        <!-- Phase 3 Reveal / Game Over Quick Dock Above Board (v1.2) -->
+        <div id="boardRevealDock" class="hidden paper-card rounded-xl px-2.5 py-1.5 sm:px-3 w-full mx-auto flex flex-wrap items-center justify-between gap-2" style="max-width: min(100%, 560px);">
+          <div class="flex items-center gap-1.5 flex-wrap text-xs min-w-0">
+            <span id="revealDockStatus" class="px-2 py-0.5 rounded bg-[#e3e9f0] border border-[#8a9bb0]/60 text-[#3f5268] font-black text-[11px]">結算完成</span>
+            <div id="revealDockChips" class="flex items-center gap-1 flex-wrap text-[11px]"></div>
+          </div>
+          <div class="flex items-center gap-1.5 ml-auto shrink-0">
+            <button id="revealDockNextBtn" type="button" class="terra-btn px-3 py-1 rounded-lg text-xs font-black disabled:opacity-40">進入下回合</button>
+            <button id="shareResultBtn" type="button" class="hidden paper-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black text-[#3a2c24]">
+              <i data-lucide="camera" class="w-3.5 h-3.5 text-[#c97455]"></i>
+              <span>截圖分享</span>
+            </button>
+            <button id="revealDockRematchBtn" type="button" class="hidden slate-btn px-3 py-1 rounded-lg text-xs font-black">再來一局</button>
+          </div>
+        </div>
+
+        <!-- Board Container (Sized to always fit in 1 viewport without scrolling!) -->
+        <div id="boardFrame" class="board-frame rounded-2xl p-1.5 sm:p-2.5 w-full mx-auto aspect-square relative flex items-center justify-center" style="max-width: min(100%, 540px, 60vh);">
+          <canvas id="boardCanvas"></canvas>
+
+          <!-- Waiting / Privacy Overlay on Board when needed -->
+          <div id="boardOverlay" class="hidden absolute inset-1.5 sm:inset-2.5 rounded-lg bg-[#f6f0e2]/95 backdrop-blur-md border-2 border-[#c97455] flex flex-col items-center justify-center p-5 text-center z-10">
+            <div id="boardOverlayIcon" class="w-11 h-11 rounded-full bg-[#f5e2d9] border-2 border-[#c97455] flex items-center justify-center mb-2.5">
+              <i data-lucide="shield-alert" class="w-5 h-5 text-[#c97455]"></i>
+            </div>
+            <h3 id="boardOverlayTitle" class="text-base sm:text-lg font-black text-[#3a2c24] mb-1">等待操作</h3>
+            <p id="boardOverlayDesc" class="text-xs sm:text-sm text-[#6e5a4b] max-w-sm mb-3.5 font-medium">請稍候...</p>
+            <button id="boardOverlayBtn" class="hidden terra-btn px-4 py-2 rounded-xl font-bold text-xs sm:text-sm">
+              繼續
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Round History & Verdict Notes -->
+      <aside class="w-full lg:w-[330px] xl:w-[350px] shrink-0 flex flex-col gap-3">
+        <!-- Round History Panel -->
+        <div class="paper-card-soft rounded-2xl p-4 flex flex-col max-h-[420px] lg:max-h-[540px]">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-extrabold tracking-wider text-[#6e5a4b] flex items-center gap-1.5">
+              <i data-lucide="scroll-text" class="w-3.5 h-3.5 text-[#c97455]"></i>
+              對局紀錄（對手下注永遠隱匿）
+            </h3>
+            <span id="stoneCountSummary" class="text-[11px] font-bold text-[#6e5a4b]">黑 0 · 白 0</span>
+          </div>
+          <div id="carryoverInlineNote" class="hidden mb-2 rounded-lg bg-[#f5e2d9] border border-[#c97455]/45 px-2.5 py-1.5 text-[11px] font-bold text-[#8f442b]"></div>
+          <div id="historyList" class="flex-1 overflow-y-auto custom-scroll space-y-2 pr-1 text-xs">
+            <div class="text-[#968373] text-center py-6 font-medium">尚無回合紀錄</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Lobby / Online Room Modal -->
+  <div id="lobbyModal" class="fixed inset-0 z-40 bg-[#3a2c24]/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="paper-card rounded-2xl max-w-lg w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-xl font-black text-[#3a2c24]">魔鬼五子棋 · 開啟對局</h2>
+          <p class="text-xs text-[#6e5a4b] mt-0.5 font-medium">《魔鬼的計謀》第三季第 13 集規則 · 三子隱匿競標</p>
+        </div>
+        <button id="closeLobbyBtn" class="p-1.5 rounded-lg hover:bg-[#efe8d8] text-[#6e5a4b] hover:text-[#3a2c24] transition" aria-label="關閉大廳">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Timer Settings Box (Shared Across Modes) -->
+      <div class="rounded-xl bg-[#f3ecdc] border border-[#d8cbb8] p-3.5 mb-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="timer" class="w-4 h-4 text-[#c97455]"></i>
+            <span class="text-xs font-black text-[#3a2c24]">階段計時器（選擇 3 子 / 雙方下注）</span>
+          </div>
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <span id="timerToggleLabel" class="text-[11px] font-extrabold text-[#a95a3e]">已開啟</span>
+            <input id="timerEnableToggle" type="checkbox" checked class="sr-only peer" />
+            <div class="w-9 h-5 rounded-full bg-[#c8baa3] peer-checked:bg-[#c97455] relative transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-[#fffdf9] after:transition-all peer-checked:after:translate-x-4"></div>
+          </label>
+        </div>
+
+        <div id="timerConfigBody" class="space-y-2 pt-1 border-t border-[#d8cbb8]/80">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold text-[#6e5a4b]">每階段限時（10 ～ 180 秒，最長 3 分鐘）</span>
+            <div class="flex items-center gap-1">
+              <input id="timerSecondsInput" type="number" min="10" max="180" step="5" value="90" class="bid-input w-14 h-7 rounded-lg bg-[#faf5e8] border border-[#c97455]/60 text-center text-xs font-black text-[#c97455] focus:outline-none focus:border-[#a95a3e]" />
+              <span class="text-[11px] font-bold text-[#6e5a4b]">秒</span>
+            </div>
+          </div>
+          <input id="timerSecondsRange" type="range" min="10" max="180" step="5" value="90" class="w-full accent-[#c97455] cursor-pointer" />
+          <div class="grid grid-cols-5 gap-1.5">
+            <button type="button" data-timer-preset="30" class="timer-preset-btn py-1 rounded-lg border border-[#d8cbb8] bg-[#faf5e8] text-[11px] font-bold text-[#6e5a4b] hover:bg-[#fffcf5]">30秒</button>
+            <button type="button" data-timer-preset="60" class="timer-preset-btn py-1 rounded-lg border border-[#d8cbb8] bg-[#faf5e8] text-[11px] font-bold text-[#6e5a4b] hover:bg-[#fffcf5]">1分鐘</button>
+            <button type="button" data-timer-preset="90" class="timer-preset-btn py-1 rounded-lg border border-[#a95a3e] bg-[#f5e2d9] text-[11px] font-extrabold text-[#8f442b]">90秒</button>
+            <button type="button" data-timer-preset="120" class="timer-preset-btn py-1 rounded-lg border border-[#d8cbb8] bg-[#faf5e8] text-[11px] font-bold text-[#6e5a4b] hover:bg-[#fffcf5]">2分鐘</button>
+            <button type="button" data-timer-preset="180" class="timer-preset-btn py-1 rounded-lg border border-[#d8cbb8] bg-[#faf5e8] text-[11px] font-bold text-[#6e5a4b] hover:bg-[#fffcf5]">3分鐘</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode Tabs -->
+      <div class="grid grid-cols-3 gap-2.5 mb-5">
+        <button data-lobby-tab="online" class="lobby-tab active px-3 py-2.5 rounded-xl border-2 border-[#a95a3e] bg-[#c97455] text-[#fffdf9] text-xs font-extrabold flex flex-col items-center gap-1 shadow-sm transition">
+          <i data-lucide="globe" class="w-4 h-4"></i>
+          <span>線上房間連線</span>
+        </button>
+        <button data-lobby-tab="ai" class="lobby-tab px-3 py-2.5 rounded-xl border-2 border-[#d8cbb8] bg-[#f3ecdc] text-[#6e5a4b] text-xs font-bold flex flex-col items-center gap-1 hover:bg-[#ebe1cd] transition">
+          <i data-lucide="cpu" class="w-4 h-4"></i>
+          <span>單人 AI 博弈</span>
+        </button>
+        <button data-lobby-tab="local" class="lobby-tab px-3 py-2.5 rounded-xl border-2 border-[#d8cbb8] bg-[#f3ecdc] text-[#6e5a4b] text-xs font-bold flex flex-col items-center gap-1 hover:bg-[#ebe1cd] transition">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          <span>同機雙人對戰</span>
+        </button>
+      </div>
+
+      <!-- Tab 1: Online P2P Room -->
+      <div id="tabOnline" class="space-y-4">
+        <div class="rounded-xl bg-[#f3ecdc] border border-[#d8cbb8] p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-black text-[#3a2c24]">建立新房間（執黑先手）</span>
+            <span class="text-[11px] font-bold text-[#4d6178] bg-[#e3e9f0] border border-[#8a9bb0]/50 px-2 py-0.5 rounded">免伺服器 P2P</span>
+          </div>
+          <p class="text-xs text-[#6e5a4b] leading-relaxed font-medium">
+            產生專屬 6 碼房間編號與對戰連結，分享給朋友即可跨裝置連線對戰。雙方下注點數全程保密。
+          </p>
+          <button id="createRoomBtn" class="terra-btn w-full py-2.5 rounded-xl font-bold text-sm">
+            產生房間編號與分享連結
+          </button>
+
+          <!-- Created Room Info -->
+          <div id="createdRoomBox" class="hidden pt-3 border-t border-[#d8cbb8] space-y-2.5">
+            <div class="flex items-center justify-between bg-[#faf5e8] rounded-xl px-3.5 py-2.5 border border-[#c97455]/50">
+              <div>
+                <div class="text-[10px] font-bold text-[#6e5a4b]">房間編號</div>
+                <div id="generatedRoomCode" class="text-xl font-black tracking-[0.2em] text-[#c97455]">------</div>
+              </div>
+              <button id="copyCodeBtn" class="paper-btn px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1">
+                <i data-lucide="copy" class="w-3.5 h-3.5 text-[#c97455]"></i>
+                複製編號
+              </button>
+            </div>
+
+            <div class="flex gap-2">
+              <input id="shareLinkInput" type="text" readonly class="flex-1 bg-[#faf5e8] border border-[#d8cbb8] rounded-lg px-3 py-2 text-xs text-[#3a2c24] font-medium focus:outline-none" />
+              <button id="copyLinkBtn" class="slate-btn px-3 py-2 rounded-lg text-xs font-bold shrink-0">
+                複製連結
+              </button>
+            </div>
+
+            <div id="hostStatusText" class="text-xs font-bold text-[#a95a3e] flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-[#c97455] animate-ping"></span>
+              正在連線至配對節點...
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-[#f3ecdc] border border-[#d8cbb8] p-4 space-y-3">
+          <span class="text-sm font-black text-[#3a2c24] block">加入好友房間（執白後手）</span>
+          <div class="flex gap-2">
+            <input id="joinRoomInput" type="text" maxlength="10" placeholder="輸入 6 碼房間編號（如 K8M4P2）" class="flex-1 bg-[#faf5e8] border border-[#c8baa3] rounded-xl px-3.5 py-2.5 text-sm text-[#3a2c24] font-bold uppercase tracking-widest placeholder:normal-case placeholder:tracking-normal placeholder:font-normal placeholder:text-[#968373] focus:outline-none focus:border-[#c97455]" />
+            <button id="joinRoomBtn" class="slate-btn px-4 py-2.5 rounded-xl font-bold text-sm shrink-0">
+              加入房間
+            </button>
+          </div>
+          <div id="joinStatusText" class="hidden text-xs font-bold text-[#4d6178]"></div>
+        </div>
+      </div>
+
+      <!-- Tab 2: AI Mode -->
+      <div id="tabAi" class="hidden space-y-4">
+        <div class="rounded-xl bg-[#f3ecdc] border border-[#d8cbb8] p-4 space-y-4">
+          <div>
+            <label class="text-xs font-extrabold text-[#3a2c24] block mb-2">選擇你的執子顏色</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="aiSideBlack" class="ai-side-btn active py-2.5 px-3 rounded-xl border-2 border-[#a95a3e] bg-[#f5e2d9] text-[#8f442b] text-xs font-extrabold flex items-center justify-center gap-2">
+                <span class="w-3.5 h-3.5 rounded-full stone-icon-black inline-block"></span>
+                執黑（首回合選子）
+              </button>
+              <button id="aiSideWhite" class="ai-side-btn py-2.5 px-3 rounded-xl border-2 border-[#d8cbb8] bg-[#faf5e8] text-[#6e5a4b] text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#fffcf5]">
+                <span class="w-3.5 h-3.5 rounded-full stone-icon-white inline-block border border-[#b9ab96]"></span>
+                執白（首回合平手勝）
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="text-xs font-extrabold text-[#3a2c24] block mb-2">AI 心理博弈強度</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="aiDiffNormal" class="ai-diff-btn py-2 px-3 rounded-xl border-2 border-[#d8cbb8] bg-[#faf5e8] text-[#6e5a4b] text-xs font-bold hover:bg-[#fffcf5]">
+                標準策略
+              </button>
+              <button id="aiDiffDevil" class="ai-diff-btn active py-2 px-3 rounded-xl border-2 border-[#a95a3e] bg-[#f5e2d9] text-[#8f442b] text-xs font-extrabold">
+                魔鬼級（精算點數與威脅）
+              </button>
+            </div>
+          </div>
+
+          <button id="startAiBtn" class="terra-btn w-full py-3 rounded-xl font-bold text-sm">
+            立即開始 AI 對戰
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Local Pass & Play -->
+      <div id="tabLocal" class="hidden space-y-4">
+        <div class="rounded-xl bg-[#f3ecdc] border border-[#d8cbb8] p-4 space-y-3">
+          <div class="text-sm font-black text-[#3a2c24]">同機雙人輪流操作</div>
+          <p class="text-xs text-[#6e5a4b] leading-relaxed font-medium">
+            適合兩人在同一台電腦或平板上對決。每次秘密下注前會顯示「隱私交接遮罩」，確保雙方看不到彼此的下注點數與剩餘點數。
+          </p>
+          <button id="startLocalBtn" class="terra-btn w-full py-3 rounded-xl font-bold text-sm">
+            開始同機雙人對戰
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-[#3a2c24]/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="paper-card rounded-2xl max-w-lg w-full p-5 sm:p-6 max-h-[88vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-black text-[#3a2c24]">遊戲規則說明</h2>
+        <button id="closeRulesBtn" class="p-1.5 rounded-lg hover:bg-[#efe8d8] text-[#6e5a4b] hover:text-[#3a2c24] transition" aria-label="關閉規則">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <ol class="space-y-3 text-xs sm:text-sm text-[#3a2c24] leading-relaxed list-decimal pl-5 font-medium">
+        <li>
+          <strong class="text-[#a95a3e]">每回合三階段：</strong>
+          ① 當前玩家必須選擇「直向、橫向或斜向三個相連空位」放置候選子（不合法位置無法選取） → ② 雙方秘密下注 → ③ 結果宣判。首回合由執黑先手擔任當前玩家，之後每回合交替輪換。
+        </li>
+        <li>
+          <strong class="text-[#a95a3e]">每回合補充 10 點：</strong>
+          雙方每回合開始皆會補充 <span class="text-[#c97455] font-extrabold">10 點</span>下注點數，對該回合的 3 顆候選子分別投入整數點數（每個子至少須下注 1 點，總和不可超過持有點數）。
+        </li>
+        <li>
+          <strong class="text-[#a95a3e]">高價者得與平手規則：</strong>
+          每顆候選子由下注較多的一方獲得並轉為該方顏色；<span class="text-[#4d6178] font-extrabold">若雙方下注平手，則由「非當前玩家」獲得該子</span>。結算後只公布每顆子的最終歸屬，絕不揭露對手下注點數。
+        </li>
+        <li>
+          <strong class="text-[#a95a3e]">餘點減半保留：</strong>
+          未用完的點數除以 2 並<span class="text-[#4d6178] font-extrabold">向下取整（⌊剩餘/2⌋）</span>保留至下一回合（再加下回合補充的 10 點）。雙方全程無法得知對手當下持有多少點數。
+        </li>
+        <li>
+          <strong class="text-[#a95a3e]">精準五連勝條件：</strong>
+          結果宣判時，必須連成<span class="text-[#c97455] font-extrabold">「剛好 5 子」</span>的連線才算獲勝；超過 5 子（6 子以上長連）不計勝！若雙方同時連成剛好 5 子，則<span class="text-[#c97455] font-extrabold">連線條數較多者勝</span>；若條數相同，遊戲繼續。
+        </li>
+      </ol>
+      <button id="confirmRulesBtn" class="terra-btn mt-5 w-full py-2.5 rounded-xl font-bold text-sm">
+        了解規則
+      </button>
+    </div>
+  </div>
+
+  <!-- Game Over Screenshot & Social Share Modal -->
+  <div id="shareModal" class="hidden fixed inset-0 z-50 bg-[#3a2c24]/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="paper-card rounded-2xl max-w-md w-full p-4 sm:p-5 max-h-[92vh] overflow-y-auto custom-scroll space-y-3.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="share-2" class="w-4 h-4 text-[#c97455]"></i>
+          <h2 class="text-base font-black text-[#3a2c24]">戰績截圖與分享</h2>
+        </div>
+        <button id="closeShareBtn" type="button" class="p-1 rounded-lg hover:bg-[#efe8d8] text-[#6e5a4b] hover:text-[#3a2c24] transition" aria-label="關閉分享視窗">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Generated Poster Preview -->
+      <div class="rounded-xl bg-[#f3ecdc] border border-[#d8cbb8] p-2 flex items-center justify-center">
+        <img id="sharePreviewImg" alt="魔鬼五子棋戰績截圖" class="max-w-full max-h-[46vh] h-auto rounded-lg shadow-md border border-[#d5c7b2]" />
+      </div>
+
+      <!-- Primary Native Share (IG / LINE / Threads / System Share Sheet) -->
+      <button id="nativeShareBtn" type="button" class="terra-btn w-full py-2.5 rounded-xl font-black text-sm flex items-center justify-center gap-2">
+        <i data-lucide="send" class="w-4 h-4"></i>
+        <span>分享截圖至 IG / LINE / 社群軟體</span>
+      </button>
+
+      <!-- Secondary Actions -->
+      <div class="grid grid-cols-3 gap-2">
+        <button id="downloadShotBtn" type="button" class="paper-btn py-2 px-2 rounded-xl text-xs font-bold flex flex-col items-center gap-1">
+          <i data-lucide="download" class="w-4 h-4 text-[#c97455]"></i>
+          <span>下載圖片</span>
+        </button>
+        <button id="shareLineBtn" type="button" class="paper-btn py-2 px-2 rounded-xl text-xs font-bold flex flex-col items-center gap-1">
+          <i data-lucide="message-circle" class="w-4 h-4 text-[#4d6178]"></i>
+          <span>LINE 傳連結</span>
+        </button>
+        <button id="copyShareTextBtn" type="button" class="paper-btn py-2 px-2 rounded-xl text-xs font-bold flex flex-col items-center gap-1">
+          <i data-lucide="link" class="w-4 h-4 text-[#c97455]"></i>
+          <span>複製連結</span>
+        </button>
+      </div>
+      <p class="text-[11px] text-[#6e5a4b] text-center font-medium">
+        手機版點擊上方主按鈕可直接呼叫系統分享至 Instagram 限時動態或 LINE；電腦版可下載 PNG 截圖或直接分享連結。
+      </p>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ==========================================
+      // Constants & Audio Synthesizer (Web Audio)
+      // ==========================================
+      const BOARD_SIZE = 15;
+      const COL_LABELS = 'ABCDEFGHIJKLMNO'.split('');
+      const LABELS = ['A', 'B', 'C'];
+      const PEER_PREFIX = 'devils-gomoku-s3e13-';
+
+      const SoundFX = {
+        ctx: null,
+        muted: false,
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+        playTone(freq, duration, type = 'sine', volume = 0.12, endFreq = null) {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        },
+        place() { this.playTone(320, 0.08, 'triangle', 0.14, 140); },
+        remove() { this.playTone(220, 0.06, 'sine', 0.08, 160); },
+        lock() { this.playTone(520, 0.12, 'sine', 0.1, 780); },
+        reveal(idx) {
+          setTimeout(() => this.playTone(260 + idx * 90, 0.14, 'triangle', 0.15, 190 + idx * 50), idx * 120);
+        },
+        tick() { this.playTone(680, 0.045, 'sine', 0.06, 620); },
+        timeout() { this.playTone(260, 0.22, 'sawtooth', 0.09, 140); },
+        win() {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            setTimeout(() => this.playTone(f, 0.28, 'triangle', 0.15), i * 110);
+          });
+        }
+      };
+
+      // ==========================================
+      // Game State
+      // ==========================================
+      const state = {
+        mode: 'ai',          // 'online' | 'ai' | 'local'
+        myColor: 'black',    // 'black' | 'white' (in online/ai)
+        aiDifficulty: 'devil', // 'normal' | 'devil'
+        round: 1,
+        phase: 'place',      // 'place' | 'bid' | 'reveal' | 'gameover'
+        placer: 'black',     // 'black' | 'white'
+        board: [],           // 15x15: null | 'black' | 'white'
+        candidates: [],      // [{ r, c }] up to 3
+        points: { black: 10, white: 10 },
+        bids: { black: null, white: null },
+        draftBids: [1, 1, 1],
+        bidPillAnchors: [],
+        localBidder: 'black',
+        localPrivacyLocked: false,
+        lastOutcome: null,
+        winningLines: [],
+        history: [],
+        hoverCell: null,
+        highlightCandidateIdx: -1,
+        // Online P2P state
+        peer: null,
+        conn: null,
+        roomCode: null,
+        isHost: false,
+        opponentConnected: false,
+        myBidSubmitted: false,
+        opponentBidSubmitted: false,
+        myNextReady: false,
+        opponentNextReady: false,
+        // Timer state
+        timerEnabled: true,
+        timerSeconds: 90,
+        timerRemaining: 90,
+        timerInterval: null
+      };
+
+      // ==========================================
+      // DOM Elements
+      // ==========================================
+      const el = {
+        canvas: document.getElementById('boardCanvas'),
+        toastContainer: document.getElementById('toastContainer'),
+        roomBadgeBtn: document.getElementById('roomBadgeBtn'),
+        roomBadgeText: document.getElementById('roomBadgeText'),
+        soundToggleBtn: document.getElementById('soundToggleBtn'),
+        soundIcon: document.getElementById('soundIcon'),
+        rulesBtn: document.getElementById('rulesBtn'),
+        lobbyBtn: document.getElementById('lobbyBtn'),
+        roundBadge: document.getElementById('roundBadge'),
+        modeLabel: document.getElementById('modeLabel'),
+        stepPlace: document.getElementById('stepPlace'),
+        stepBid: document.getElementById('stepBid'),
+        stepReveal: document.getElementById('stepReveal'),
+        blackCard: document.getElementById('blackCard'),
+        whiteCard: document.getElementById('whiteCard'),
+        blackName: document.getElementById('blackName'),
+        whiteName: document.getElementById('whiteName'),
+        blackRoleTag: document.getElementById('blackRoleTag'),
+        whiteRoleTag: document.getElementById('whiteRoleTag'),
+        blackSubStatus: document.getElementById('blackSubStatus'),
+        whiteSubStatus: document.getElementById('whiteSubStatus'),
+        blackPointsDisplay: document.getElementById('blackPointsDisplay'),
+        whitePointsDisplay: document.getElementById('whitePointsDisplay'),
+        boardOverlay: document.getElementById('boardOverlay'),
+        boardOverlayTitle: document.getElementById('boardOverlayTitle'),
+        boardOverlayDesc: document.getElementById('boardOverlayDesc'),
+        boardOverlayBtn: document.getElementById('boardOverlayBtn'),
+        carryoverInlineNote: document.getElementById('carryoverInlineNote'),
+        historyList: document.getElementById('historyList'),
+        stoneCountSummary: document.getElementById('stoneCountSummary'),
+        // Modals
+        lobbyModal: document.getElementById('lobbyModal'),
+        closeLobbyBtn: document.getElementById('closeLobbyBtn'),
+        tabOnline: document.getElementById('tabOnline'),
+        tabAi: document.getElementById('tabAi'),
+        tabLocal: document.getElementById('tabLocal'),
+        createRoomBtn: document.getElementById('createRoomBtn'),
+        createdRoomBox: document.getElementById('createdRoomBox'),
+        generatedRoomCode: document.getElementById('generatedRoomCode'),
+        copyCodeBtn: document.getElementById('copyCodeBtn'),
+        shareLinkInput: document.getElementById('shareLinkInput'),
+        copyLinkBtn: document.getElementById('copyLinkBtn'),
+        hostStatusText: document.getElementById('hostStatusText'),
+        joinRoomInput: document.getElementById('joinRoomInput'),
+        joinRoomBtn: document.getElementById('joinRoomBtn'),
+        joinStatusText: document.getElementById('joinStatusText'),
+        aiSideBlack: document.getElementById('aiSideBlack'),
+        aiSideWhite: document.getElementById('aiSideWhite'),
+        aiDiffNormal: document.getElementById('aiDiffNormal'),
+        aiDiffDevil: document.getElementById('aiDiffDevil'),
+        startAiBtn: document.getElementById('startAiBtn'),
+        startLocalBtn: document.getElementById('startLocalBtn'),
+        rulesModal: document.getElementById('rulesModal'),
+        closeRulesBtn: document.getElementById('closeRulesBtn'),
+        confirmRulesBtn: document.getElementById('confirmRulesBtn'),
+        phaseTimerBadge: document.getElementById('phaseTimerBadge'),
+        phaseTimerText: document.getElementById('phaseTimerText'),
+        timerBarWrap: document.getElementById('timerBarWrap'),
+        timerBarFill: document.getElementById('timerBarFill'),
+        timerEnableToggle: document.getElementById('timerEnableToggle'),
+        timerToggleLabel: document.getElementById('timerToggleLabel'),
+        timerConfigBody: document.getElementById('timerConfigBody'),
+        timerSecondsInput: document.getElementById('timerSecondsInput'),
+        timerSecondsRange: document.getElementById('timerSecondsRange'),
+        boardPlaceDock: document.getElementById('boardPlaceDock'),
+        placeDockCounter: document.getElementById('placeDockCounter'),
+        placeDockSlots: document.getElementById('placeDockSlots'),
+        placeDockClearBtn: document.getElementById('placeDockClearBtn'),
+        placeDockConfirmBtn: document.getElementById('placeDockConfirmBtn'),
+        boardFrame: document.getElementById('boardFrame'),
+        topBidRowContainer: document.getElementById('topBidRowContainer'),
+        boardBidDock: document.getElementById('boardBidDock'),
+        boardRevealDock: document.getElementById('boardRevealDock'),
+        revealDockStatus: document.getElementById('revealDockStatus'),
+        revealDockChips: document.getElementById('revealDockChips'),
+        revealDockNextBtn: document.getElementById('revealDockNextBtn'),
+        revealDockRematchBtn: document.getElementById('revealDockRematchBtn'),
+        shareResultBtn: document.getElementById('shareResultBtn'),
+        shareModal: document.getElementById('shareModal'),
+        closeShareBtn: document.getElementById('closeShareBtn'),
+        sharePreviewImg: document.getElementById('sharePreviewImg'),
+        nativeShareBtn: document.getElementById('nativeShareBtn'),
+        downloadShotBtn: document.getElementById('downloadShotBtn'),
+        shareLineBtn: document.getElementById('shareLineBtn'),
+        copyShareTextBtn: document.getElementById('copyShareTextBtn'),
+        dockBidderTag: document.getElementById('dockBidderTag'),
+        dockAvailText: document.getElementById('dockAvailText'),
+        dockRemainText: document.getElementById('dockRemainText'),
+        dockTieTip: document.getElementById('dockTieTip'),
+        dockZeroBtn: document.getElementById('dockZeroBtn'),
+        dockEvenBtn: document.getElementById('dockEvenBtn'),
+        dockSubmitBtn: document.getElementById('dockSubmitBtn')
+      };
+
+      // ==========================================
+      // Helpers
+      // ==========================================
+      function coordName(r, c) {
+        return `${COL_LABELS[c]}${BOARD_SIZE - r}`;
+      }
+
+      function colorLabel(color) {
+        return color === 'black' ? '黑方' : '白方';
+      }
+
+      function otherColor(color) {
+        return color === 'black' ? 'white' : 'black';
+      }
+
+      function showToast(msg, type = 'info') {
+        const div = document.createElement('div');
+        const colors = {
+          info: 'bg-[#faf5e8] border-[#c97455] text-[#3a2c24]',
+          success: 'bg-[#e3e9f0] border-[#687b92] text-[#2c3b4d]',
+          error: 'bg-[#f8e1da] border-[#b54834] text-[#7c2618]'
+        };
+        div.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border-2 text-xs font-bold shadow-lg transition-all duration-300 ${colors[type] || colors.info}`;
+        div.textContent = msg;
+        el.toastContainer.appendChild(div);
+        setTimeout(() => {
+          div.style.opacity = '0';
+          div.style.transform = 'translateY(-6px)';
+          setTimeout(() => div.remove(), 300);
+        }, 3200);
+      }
+
+      function copyToClipboard(text, successMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast(successMsg, 'success');
+          }).catch(() => fallbackCopy(text, successMsg));
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg, 'success');
+        } catch (e) {
+          showToast('無法自動複製，請手動選取複製', 'error');
+        }
+        ta.remove();
+      }
+
+      function generateRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 6; i++) {
+          code += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return code;
+      }
+
+      function buildShareUrl(code) {
+        try {
+          const base = window.location.href.split('#')[0].split('?')[0];
+          return `${base}#room=${code}`;
+        } catch (e) {
+          return `#room=${code}`;
+        }
+      }
+
+      function countEmptyCells() {
+        let count = 0;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (!state.board[r][c]) count++;
+          }
+        }
+        return count;
+      }
+
+      function requiredCandidateCount() {
+        return 3;
+      }
+
+      // ==========================================
+      // Consecutive 3-in-a-Row Placement Rules
+      // Must be 3 adjacent empty cells in H / V / Diag
+      // ==========================================
+      function getAllValidTriples(board) {
+        const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+        const triples = [];
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (board[r][c] !== null) continue;
+            for (const [dr, dc] of dirs) {
+              const r1 = r + dr, c1 = c + dc;
+              const r2 = r + dr * 2, c2 = c + dc * 2;
+              if (r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE) continue;
+              if (board[r1][c1] === null && board[r2][c2] === null) {
+                triples.push([{ r, c }, { r: r1, c: c1 }, { r: r2, c: c2 }]);
+              }
+            }
+          }
+        }
+        return triples;
+      }
+
+      function tripleContainsCell(triple, r, c) {
+        return triple.some(p => p.r === r && p.c === c);
+      }
+
+      function getLegalNextCells(board, currentCandidates) {
+        const legal = new Set();
+        if (currentCandidates.length >= 3) return legal;
+        const triples = getAllValidTriples(board);
+        for (const t of triples) {
+          const matchesAll = currentCandidates.every(pt => tripleContainsCell(t, pt.r, pt.c));
+          if (!matchesAll) continue;
+          for (const p of t) {
+            if (!currentCandidates.some(c => c.r === p.r && c.c === p.c)) {
+              legal.add(`${p.r},${p.c}`);
+            }
+          }
+        }
+        return legal;
+      }
+
+      function isValidThreeLine(board, candidates) {
+        if (!Array.isArray(candidates) || candidates.length !== 3) return false;
+        const triples = getAllValidTriples(board);
+        return triples.some(t => candidates.every(pt => tripleContainsCell(t, pt.r, pt.c)));
+      }
+
+      // ==========================================
+      // Stage Countdown Timer (Phase 1 & Phase 2)
+      // ==========================================
+      function clampTimerSeconds(val) {
+        const n = parseInt(val, 10);
+        if (Number.isNaN(n)) return 90;
+        return Math.min(180, Math.max(10, n));
+      }
+
+      function formatMMSS(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      }
+
+      function stopStageTimer() {
+        if (state.timerInterval) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+        }
+      }
+
+      function shouldTimerRunNow() {
+        if (!state.timerEnabled) return false;
+        if (el.lobbyModal && !el.lobbyModal.classList.contains('hidden')) return false;
+        if (state.phase !== 'place' && state.phase !== 'bid') return false;
+        if (state.mode === 'local' && state.phase === 'bid' && state.localPrivacyLocked) return false;
+        if (state.mode === 'online' && !state.opponentConnected) return false;
+        return true;
+      }
+
+      function startStageTimer() {
+        stopStageTimer();
+        state.timerRemaining = state.timerSeconds;
+        renderTimerUI();
+        if (!shouldTimerRunNow()) return;
+
+        state.timerInterval = setInterval(() => {
+          if (!shouldTimerRunNow()) {
+            stopStageTimer();
+            renderTimerUI();
+            return;
+          }
+          state.timerRemaining = Math.max(0, state.timerRemaining - 1);
+          if (state.timerRemaining > 0 && state.timerRemaining <= 5) {
+            SoundFX.tick();
+          }
+          renderTimerUI();
+          if (state.timerRemaining <= 0) {
+            stopStageTimer();
+            handleStageTimeout();
+          }
+        }, 1000);
+      }
+
+      function renderTimerUI() {
+        if (!state.timerEnabled) {
+          el.phaseTimerBadge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#f3ecdc] border border-[#d8cbb8] text-[#968373] text-xs font-bold';
+          el.phaseTimerText.textContent = '不限時';
+          el.timerBarWrap.classList.add('hidden');
+          return;
+        }
+
+        const isTimedPhase = state.phase === 'place' || state.phase === 'bid';
+        const isPaused = !shouldTimerRunNow();
+        const pct = state.timerSeconds > 0 ? Math.max(0, Math.min(100, (state.timerRemaining / state.timerSeconds) * 100)) : 0;
+        const urgent = isTimedPhase && !isPaused && state.timerRemaining <= 10;
+
+        el.phaseTimerText.textContent = isTimedPhase ? formatMMSS(state.timerRemaining) : `${state.timerSeconds}秒制`;
+        el.phaseTimerBadge.className = urgent
+          ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#f8e1da] border border-[#b54834] text-[#b54834] text-xs font-black tracking-wider animate-pulse'
+          : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#e3e9f0] border border-[#8a9bb0]/60 text-[#3f5268] text-xs font-black tracking-wider';
+
+        if (!isTimedPhase) {
+          el.timerBarWrap.classList.add('hidden');
+          return;
+        }
+
+        el.timerBarWrap.classList.remove('hidden');
+        el.timerBarFill.style.width = `${pct}%`;
+        el.timerBarFill.className = urgent
+          ? 'h-full rounded-full bg-[#b54834] transition-all duration-300'
+          : 'h-full rounded-full bg-[#c97455] transition-all duration-300';
+      }
+
+      function handleStageTimeout() {
+        SoundFX.timeout();
+        if (state.phase === 'place') {
+          const canIPlace = state.mode === 'local' || state.placer === state.myColor;
+          if (!canIPlace) return; // Wait for opponent/AI
+          const triples = getAllValidTriples(state.board);
+          if (triples.length === 0) return;
+          const matching = triples.filter(t => state.candidates.every(pt => tripleContainsCell(t, pt.r, pt.c)));
+          const pool = matching.length > 0 ? matching : triples;
+          const chosen = pool[Math.floor(Math.random() * pool.length)];
+          state.candidates = chosen.map(p => ({ r: p.r, c: p.c }));
+          showToast('選擇 3 子時間到！系統已自動補滿相連 3 子', 'info');
+          confirmCandidatesPlacement();
+        } else if (state.phase === 'bid') {
+          if (state.mode === 'online' && state.myBidSubmitted) return;
+          if (state.mode === 'local' && state.localPrivacyLocked) return;
+          const bidder = state.mode === 'local' ? state.localBidder : state.myColor;
+          const avail = state.points[bidder];
+          const sum = state.draftBids.reduce((a, b) => a + b, 0);
+          if (sum > avail || state.draftBids.some(v => !Number.isInteger(v) || v < 1)) {
+            state.draftBids = state.candidates.map(() => 1);
+            syncBidValuesToUI(bidder);
+          }
+          showToast('下注時間到！系統已自動鎖定目前下注', 'info');
+          submitCurrentBid();
+        }
+      }
+
+      // ==========================================
+      // Exact-5 Line Detection (Rule 5)
+      // Strictly 5 in a row; 6+ does NOT count!
+      // ==========================================
+      function findExactFiveLines(board, color) {
+        const dirs = [
+          [0, 1],
+          [1, 0],
+          [1, 1],
+          [1, -1]
+        ];
+        const lines = [];
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (board[r][c] !== color) continue;
+            for (const [dr, dc] of dirs) {
+              const pr = r - dr;
+              const pc = c - dc;
+              if (pr >= 0 && pr < BOARD_SIZE && pc >= 0 && pc < BOARD_SIZE && board[pr][pc] === color) {
+                continue;
+              }
+              const cells = [];
+              let nr = r;
+              let nc = c;
+              while (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === color) {
+                cells.push([nr, nc]);
+                nr += dr;
+                nc += dc;
+              }
+              if (cells.length === 5) {
+                lines.push({ color, cells });
+              }
+            }
+          }
+        }
+        return lines;
+      }
+
+      function hasOverline(board, color) {
+        const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (board[r][c] !== color) continue;
+            for (const [dr, dc] of dirs) {
+              const pr = r - dr, pc = c - dc;
+              if (pr >= 0 && pr < BOARD_SIZE && pc >= 0 && pc < BOARD_SIZE && board[pr][pc] === color) continue;
+              let len = 0, nr = r, nc = c;
+              while (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === color) {
+                len++;
+                nr += dr;
+                nc += dc;
+              }
+              if (len >= 6) return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      // ==========================================
+      // Game Initialization & Reset
+      // ==========================================
+      function resetGameState(mode, options = {}) {
+        state.mode = mode;
+        state.myColor = options.myColor || 'black';
+        if (options.aiDifficulty) state.aiDifficulty = options.aiDifficulty;
+        state.round = 1;
+        state.phase = 'place';
+        state.placer = 'black';
+        state.board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+        state.candidates = [];
+        state.points = { black: 10, white: 10 };
+        state.bids = { black: null, white: null };
+        state.localBidder = 'black';
+        state.localPrivacyLocked = false;
+        state.lastOutcome = null;
+        state.winningLines = [];
+        state.history = [];
+        state.hoverCell = null;
+        state.highlightCandidateIdx = -1;
+        state.myBidSubmitted = false;
+        state.opponentBidSubmitted = false;
+        state.myNextReady = false;
+        state.opponentNextReady = false;
+
+        startStageTimer();
+        renderAll();
+        checkAutoAiAction();
+      }
+
+      // ==========================================
+      // Phase Transitions
+      // ==========================================
+      function confirmCandidatesPlacement() {
+        if (!isValidThreeLine(state.board, state.candidates)) {
+          showToast('必須選擇直向、橫向或斜向三個相連的空位！', 'error');
+          return;
+        }
+
+        SoundFX.lock();
+        state.phase = 'bid';
+        state.bids = { black: null, white: null };
+        state.myBidSubmitted = false;
+        state.opponentBidSubmitted = false;
+
+        if (state.mode === 'online') {
+          sendPeerMessage({
+            type: 'CANDIDATES_PLACED',
+            round: state.round,
+            placer: state.placer,
+            candidates: state.candidates
+          });
+          buildBidInputs(state.myColor);
+        } else if (state.mode === 'local') {
+          state.localBidder = 'black';
+          state.localPrivacyLocked = true;
+          buildBidInputs('black');
+        } else if (state.mode === 'ai') {
+          buildBidInputs(state.myColor);
+        }
+
+        startStageTimer();
+        renderAll();
+      }
+
+      function submitCurrentBid() {
+        const bidder = state.mode === 'local' ? state.localBidder : state.myColor;
+        const available = state.points[bidder];
+        const bidArr = state.candidates.map((_, i) => state.draftBids[i] ?? 1);
+        let sum = 0;
+
+        for (const val of bidArr) {
+          if (Number.isNaN(val) || val < 1 || !Number.isInteger(val)) {
+            showToast('每個候選子至少須下注 1 點以上的整數！', 'error');
+            return;
+          }
+          sum += val;
+        }
+
+        if (sum > available) {
+          showToast(`總下注 ${sum} 點超過可用點數 ${available} 點！`, 'error');
+          return;
+        }
+
+        SoundFX.lock();
+
+        if (state.mode === 'local') {
+          state.bids[bidder] = bidArr;
+          if (bidder === 'black') {
+            stopStageTimer();
+            state.localBidder = 'white';
+            state.localPrivacyLocked = true;
+            buildBidInputs('white');
+            renderAll();
+          } else {
+            state.localPrivacyLocked = false;
+            resolveRoundLocally();
+          }
+        } else if (state.mode === 'ai') {
+          state.bids[state.myColor] = bidArr;
+          const aiColor = otherColor(state.myColor);
+          state.bids[aiColor] = computeAiBids(aiColor);
+          resolveRoundLocally();
+        } else if (state.mode === 'online') {
+          state.myBidSubmitted = true;
+          state.bids[state.myColor] = bidArr;
+          if (state.isHost) {
+            sendPeerMessage({ type: 'BID_LOCKED' });
+            if (state.opponentBidSubmitted) {
+              resolveRoundAsHost();
+            } else {
+              renderAll();
+            }
+          } else {
+            sendPeerMessage({ type: 'BID_SUBMIT', bids: bidArr });
+            renderAll();
+          }
+        }
+      }
+
+      function resolveRoundLocally() {
+        const blackBids = state.bids.black;
+        const whiteBids = state.bids.white;
+        const nonPlacer = otherColor(state.placer);
+        const owners = state.candidates.map((pt, i) => {
+          const b = blackBids[i];
+          const w = whiteBids[i];
+          let owner;
+          if (b > w) owner = 'black';
+          else if (w > b) owner = 'white';
+          else owner = nonPlacer;
+          state.board[pt.r][pt.c] = owner;
+          return owner;
+        });
+
+        const blackSpent = blackBids.reduce((a, b) => a + b, 0);
+        const whiteSpent = whiteBids.reduce((a, b) => a + b, 0);
+        const blackRem = state.points.black - blackSpent;
+        const whiteRem = state.points.white - whiteSpent;
+        const blackCarry = Math.floor(blackRem / 2);
+        const whiteCarry = Math.floor(whiteRem / 2);
+
+        state.points.black = blackCarry;
+        state.points.white = whiteCarry;
+
+        const blackLines = findExactFiveLines(state.board, 'black');
+        const whiteLines = findExactFiveLines(state.board, 'white');
+        const winner = determineWinner(blackLines, whiteLines);
+
+        const myBids = state.mode === 'local' ? null : state.bids[state.myColor];
+        const myRem = state.mode === 'ai' ? (state.myColor === 'black' ? blackRem : whiteRem) : null;
+        const myCarry = state.mode === 'ai' ? (state.myColor === 'black' ? blackCarry : whiteCarry) : null;
+
+        finishRevealPhase({
+          owners,
+          myBids,
+          blackLines,
+          whiteLines,
+          winner,
+          myRem,
+          myCarry
+        });
+      }
+
+      function resolveRoundAsHost() {
+        const blackBids = state.bids.black;
+        const whiteBids = state.bids.white;
+        const nonPlacer = otherColor(state.placer);
+        const owners = state.candidates.map((pt, i) => {
+          const b = blackBids[i];
+          const w = whiteBids[i];
+          let owner;
+          if (b > w) owner = 'black';
+          else if (w > b) owner = 'white';
+          else owner = nonPlacer;
+          state.board[pt.r][pt.c] = owner;
+          return owner;
+        });
+
+        const blackSpent = blackBids.reduce((a, b) => a + b, 0);
+        const blackRem = state.points.black - blackSpent;
+        const blackCarry = Math.floor(blackRem / 2);
+        state.points.black = blackCarry;
+
+        const blackLines = findExactFiveLines(state.board, 'black');
+        const whiteLines = findExactFiveLines(state.board, 'white');
+        const winner = determineWinner(blackLines, whiteLines);
+
+        sendPeerMessage({
+          type: 'ROUND_RESULT',
+          round: state.round,
+          placer: state.placer,
+          candidates: state.candidates,
+          owners,
+          blackLines,
+          whiteLines,
+          winner
+        });
+
+        finishRevealPhase({
+          owners,
+          myBids: blackBids,
+          blackLines,
+          whiteLines,
+          winner,
+          myRem: blackRem,
+          myCarry: blackCarry
+        });
+      }
+
+      function determineWinner(blackLines, whiteLines) {
+        if (blackLines.length > 0 || whiteLines.length > 0) {
+          if (blackLines.length > whiteLines.length) return 'black';
+          if (whiteLines.length > blackLines.length) return 'white';
+          return null;
+        }
+        if (getAllValidTriples(state.board).length === 0) return 'draw';
+        return null;
+      }
+
+      function finishRevealPhase({ owners, myBids, blackLines, whiteLines, winner, myRem, myCarry }) {
+        stopStageTimer();
+        owners.forEach((_, i) => SoundFX.reveal(i));
+
+        state.winningLines = [...blackLines, ...whiteLines];
+        state.lastOutcome = {
+          owners,
+          myBids,
+          blackLines,
+          whiteLines,
+          winner,
+          tieLinesContinue: blackLines.length > 0 && blackLines.length === whiteLines.length,
+          myRem,
+          myCarry
+        };
+
+        state.history.unshift({
+          round: state.round,
+          placer: state.placer,
+          candidates: state.candidates.map(p => ({ ...p })),
+          owners: [...owners],
+          myBids: myBids ? [...myBids] : null
+        });
+
+        if (winner) {
+          state.phase = 'gameover';
+          SoundFX.win();
+          if (typeof confetti === 'function' && winner !== 'draw') {
+            confetti({ particleCount: 90, spread: 70, origin: { y: 0.65 }, colors: ['#c97455', '#8a9bb0', '#3a2c24', '#f5e2d9'] });
+          }
+        } else {
+          state.phase = 'reveal';
+        }
+
+        state.myNextReady = false;
+        state.opponentNextReady = false;
+        renderAll();
+      }
+
+      function proceedToNextRound() {
+        if (state.mode === 'online') {
+          state.myNextReady = true;
+          sendPeerMessage({ type: 'NEXT_ROUND_READY' });
+          if (state.opponentNextReady) {
+            startNextRoundNow();
+          } else {
+            renderAll();
+          }
+        } else {
+          startNextRoundNow();
+        }
+      }
+
+      function startNextRoundNow() {
+        state.round += 1;
+        state.placer = otherColor(state.placer);
+        state.phase = 'place';
+        state.candidates = [];
+        state.bids = { black: null, white: null };
+        state.myBidSubmitted = false;
+        state.opponentBidSubmitted = false;
+        state.myNextReady = false;
+        state.opponentNextReady = false;
+        state.highlightCandidateIdx = -1;
+
+        if (state.mode === 'online') {
+          state.points[state.myColor] += 10;
+        } else {
+          state.points.black += 10;
+          state.points.white += 10;
+        }
+
+        startStageTimer();
+        renderAll();
+        checkAutoAiAction();
+      }
+
+      // ==========================================
+      // AI Strategy Engine (Placement + Bidding)
+      // ==========================================
+      function evaluateCellForColor(board, r, c, color) {
+        if (board[r][c] !== null) return -1;
+        const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+        let score = 0;
+
+        for (const [dr, dc] of dirs) {
+          let count = 1;
+          let openEnds = 0;
+
+          let nr = r + dr, nc = c + dc;
+          while (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === color) {
+            count++;
+            nr += dr;
+            nc += dc;
+          }
+          if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === null) openEnds++;
+
+          nr = r - dr;
+          nc = c - dc;
+          while (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === color) {
+            count++;
+            nr -= dr;
+            nc -= dc;
+          }
+          if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === null) openEnds++;
+
+          if (count === 5) score += 100000;
+          else if (count > 5) score -= 5000;
+          else if (count === 4 && openEnds === 2) score += 12000;
+          else if (count === 4 && openEnds === 1) score += 2800;
+          else if (count === 3 && openEnds === 2) score += 1800;
+          else if (count === 3 && openEnds === 1) score += 320;
+          else if (count === 2 && openEnds === 2) score += 160;
+          else if (count === 2 && openEnds === 1) score += 40;
+          else score += 8;
+        }
+        return score;
+      }
+
+      function checkAutoAiAction() {
+        if (state.mode !== 'ai' || state.phase !== 'place') return;
+        const aiColor = otherColor(state.myColor);
+        if (state.placer !== aiColor) return;
+
+        setTimeout(() => {
+          if (state.mode !== 'ai' || state.phase !== 'place' || state.placer !== aiColor) return;
+          const picks = chooseAiCandidates(aiColor);
+          state.candidates = picks;
+          SoundFX.place();
+          confirmCandidatesPlacement();
+        }, 650);
+      }
+
+      function chooseAiCandidates(aiColor) {
+        const oppColor = otherColor(aiColor);
+        const triples = getAllValidTriples(state.board);
+        if (triples.length === 0) return [];
+        const center = Math.floor(BOARD_SIZE / 2);
+
+        const cellScore = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (state.board[r][c] !== null) continue;
+            const myS = evaluateCellForColor(state.board, r, c, aiColor);
+            const oppS = evaluateCellForColor(state.board, r, c, oppColor);
+            const centerBonus = Math.max(0, 14 - (Math.abs(r - center) + Math.abs(c - center))) * 6;
+            cellScore[r][c] = myS * 1.15 + oppS * 0.92 + centerBonus;
+          }
+        }
+
+        let bestTriple = triples[0];
+        let bestScore = -Infinity;
+        for (const t of triples) {
+          const noise = Math.random() * (state.aiDifficulty === 'devil' ? 28 : 120);
+          const total = t.reduce((acc, p) => acc + cellScore[p.r][p.c], 0) + noise;
+          if (total > bestScore) {
+            bestScore = total;
+            bestTriple = t;
+          }
+        }
+        return bestTriple.map(p => ({ r: p.r, c: p.c }));
+      }
+
+      function computeAiBids(aiColor) {
+        const oppColor = otherColor(aiColor);
+        const pts = state.points[aiColor];
+        const isPlacer = state.placer === aiColor;
+        const n = state.candidates.length;
+        if (n === 0) return [];
+
+        const weights = state.candidates.map(pt => {
+          const atk = Math.max(10, evaluateCellForColor(state.board, pt.r, pt.c, aiColor));
+          const def = Math.max(10, evaluateCellForColor(state.board, pt.r, pt.c, oppColor));
+          return atk + def * 1.1;
+        });
+
+        const maxW = Math.max(...weights);
+        const totalW = weights.reduce((a, b) => a + b, 0);
+
+        let spendRatio = 0.72;
+        if (maxW >= 10000) spendRatio = 1.0;
+        else if (maxW >= 1500) spendRatio = 0.85;
+        else if (state.round <= 2 && state.aiDifficulty === 'devil') spendRatio = 0.55;
+
+        const jitter = (Math.random() - 0.5) * 0.22;
+        const minTotal = n; // Rule: at least 1 point per candidate stone
+        let budget = Math.min(pts, Math.max(minTotal, Math.round(pts * Math.min(1, Math.max(0.35, spendRatio + jitter)))));
+
+        const bids = new Array(n).fill(1);
+        let rem = Math.max(0, budget - minTotal);
+        if (rem === 0) return bids;
+
+        const order = weights.map((w, i) => ({ w, i })).sort((a, b) => b.w - a.w);
+
+        if (state.aiDifficulty === 'devil' && maxW >= 10000) {
+          const primary = order[0].i;
+          const extraAlloc = Math.min(rem, Math.max(Math.ceil(rem * 0.65), isPlacer ? Math.min(rem, 6) : Math.min(rem, 5)));
+          bids[primary] += extraAlloc;
+          rem -= extraAlloc;
+        }
+
+        for (let k = 0; k < order.length && rem > 0; k++) {
+          const idx = order[k].i;
+          if (bids[idx] > 1) continue;
+          if (!isPlacer && k === order.length - 1 && Math.random() < 0.45 && order[k].w < 1000) {
+            continue; // Keep minimum 1 to exploit tie advantage as non-placer
+          }
+          const share = Math.round((order[k].w / totalW) * rem);
+          const v = Math.min(rem, Math.max(0, share + (Math.random() < 0.3 ? 1 : 0)));
+          bids[idx] += v;
+          rem -= v;
+        }
+
+        if (rem > 0 && order.length > 0) {
+          bids[order[0].i] += rem;
+        }
+
+        return bids;
+      }
+
+      // ==========================================
+      // Online P2P Multiplayer (PeerJS)
+      // ==========================================
+      function cleanupPeer() {
+        try {
+          if (state.conn) state.conn.close();
+          if (state.peer) state.peer.destroy();
+        } catch (e) {}
+        state.conn = null;
+        state.peer = null;
+        state.roomCode = null;
+        state.isHost = false;
+        state.opponentConnected = false;
+        el.roomBadgeBtn.classList.add('hidden');
+        el.roomBadgeBtn.classList.remove('flex');
+      }
+
+      function sendPeerMessage(payload) {
+        if (state.conn && state.conn.open) {
+          try {
+            state.conn.send(payload);
+          } catch (e) {
+            showToast('連線訊息傳送失敗', 'error');
+          }
+        }
+      }
+
+      function createOnlineRoom() {
+        if (typeof Peer === 'undefined') {
+          showToast('連線模組載入失敗，請確認網路連線或改用 AI / 同機模式', 'error');
+          return;
+        }
+        cleanupPeer();
+        const code = generateRoomCode();
+        state.roomCode = code;
+        state.isHost = true;
+        state.myColor = 'black';
+
+        el.generatedRoomCode.textContent = code;
+        el.shareLinkInput.value = buildShareUrl(code);
+        el.createdRoomBox.classList.remove('hidden');
+        el.hostStatusText.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#c97455] animate-ping"></span> 正在建立房間節點...';
+
+        try {
+          const peer = new Peer(PEER_PREFIX + code);
+          state.peer = peer;
+
+          peer.on('open', () => {
+            el.hostStatusText.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#687b92] animate-pulse"></span> 房間已開啟！等待對手輸入編號或點擊連結加入...';
+            el.roomBadgeText.textContent = `房間 ${code}`;
+            el.roomBadgeBtn.classList.remove('hidden');
+            el.roomBadgeBtn.classList.add('flex');
+            try { window.history.replaceState(null, '', `#room=${code}`); } catch (e) {}
+            showToast(`房間 ${code} 已建立！快分享連結給朋友`, 'success');
+          });
+
+          peer.on('connection', (conn) => {
+            if (state.conn && state.conn.open) {
+              conn.close();
+              return;
+            }
+            setupConnectionHandlers(conn, true);
+          });
+
+          peer.on('error', (err) => {
+            el.hostStatusText.innerHTML = `<span class="text-[#b54834]">連線節點暫時無法使用（${err.type || '網路受限'}），可先使用 AI 或同機模式體驗。</span>`;
+            showToast('線上配對服務連線受限', 'error');
+          });
+        } catch (e) {
+          el.hostStatusText.innerHTML = '<span class="text-[#b54834]">無法初始化線上連線，請改用 AI 或同機雙人模式。</span>';
+        }
+      }
+
+      function joinOnlineRoom(rawCode) {
+        const code = (rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (code.length < 4) {
+          showToast('請輸入正確的房間編號', 'error');
+          return;
+        }
+        if (typeof Peer === 'undefined') {
+          showToast('連線模組載入失敗，請確認網路連線', 'error');
+          return;
+        }
+
+        cleanupPeer();
+        state.roomCode = code;
+        state.isHost = false;
+        state.myColor = 'white';
+
+        el.joinStatusText.classList.remove('hidden');
+        el.joinStatusText.textContent = `正在連線至房間 ${code}...`;
+
+        try {
+          const peer = new Peer();
+          state.peer = peer;
+
+          peer.on('open', () => {
+            const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+            setupConnectionHandlers(conn, false);
+          });
+
+          peer.on('error', (err) => {
+            el.joinStatusText.textContent = `無法加入房間 ${code}（請確認房主已在線上或編號是否正確）`;
+            showToast('加入房間失敗', 'error');
+          });
+        } catch (e) {
+          el.joinStatusText.textContent = '無法建立連線，請檢查瀏覽器網路權限。';
+        }
+      }
+
+      function setupConnectionHandlers(conn, isHost) {
+        state.conn = conn;
+
+        conn.on('open', () => {
+          state.opponentConnected = true;
+          el.roomBadgeText.textContent = `房間 ${state.roomCode}`;
+          el.roomBadgeBtn.classList.remove('hidden');
+          el.roomBadgeBtn.classList.add('flex');
+          el.lobbyModal.classList.add('hidden');
+          showToast(isHost ? '對手已加入房間！對局開始（你執黑先手）' : '已成功加入房間！對局開始（你執白後手）', 'success');
+          if (isHost) {
+            sendPeerMessage({
+              type: 'ROOM_CONFIG',
+              timerEnabled: state.timerEnabled,
+              timerSeconds: state.timerSeconds
+            });
+          }
+          resetGameState('online', { myColor: isHost ? 'black' : 'white' });
+        });
+
+        conn.on('data', (msg) => {
+          handlePeerMessage(msg);
+        });
+
+        conn.on('close', () => {
+          state.opponentConnected = false;
+          showToast('對手已離開房間或斷線', 'error');
+          renderAll();
+        });
+      }
+
+      function handlePeerMessage(msg) {
+        if (!msg || !msg.type) return;
+
+        if (msg.type === 'ROOM_CONFIG' && !state.isHost) {
+          state.timerEnabled = Boolean(msg.timerEnabled);
+          state.timerSeconds = clampTimerSeconds(msg.timerSeconds);
+          syncTimerConfigUI();
+          startStageTimer();
+          renderAll();
+        } else if (msg.type === 'CANDIDATES_PLACED') {
+          state.candidates = msg.candidates;
+          state.phase = 'bid';
+          state.myBidSubmitted = false;
+          state.opponentBidSubmitted = false;
+          SoundFX.place();
+          buildBidInputs(state.myColor);
+          startStageTimer();
+          renderAll();
+          showToast('對手已完成選子，請開始秘密下注！', 'info');
+        } else if (msg.type === 'BID_LOCKED') {
+          state.opponentBidSubmitted = true;
+          renderAll();
+          showToast('對手已鎖定下注', 'info');
+        } else if (msg.type === 'BID_SUBMIT' && state.isHost) {
+          state.bids.white = msg.bids;
+          state.opponentBidSubmitted = true;
+          if (state.myBidSubmitted) {
+            resolveRoundAsHost();
+          } else {
+            renderAll();
+            showToast('對手已鎖定下注，等你下注即可宣判！', 'info');
+          }
+        } else if (msg.type === 'ROUND_RESULT' && !state.isHost) {
+          msg.candidates.forEach((pt, i) => {
+            state.board[pt.r][pt.c] = msg.owners[i];
+          });
+          const myBids = state.bids.white || [1, 1, 1];
+          const spent = myBids.reduce((a, b) => a + b, 0);
+          const myRem = state.points.white - spent;
+          const myCarry = Math.floor(myRem / 2);
+          state.points.white = myCarry;
+
+          finishRevealPhase({
+            owners: msg.owners,
+            myBids,
+            blackLines: msg.blackLines,
+            whiteLines: msg.whiteLines,
+            winner: msg.winner,
+            myRem,
+            myCarry
+          });
+        } else if (msg.type === 'NEXT_ROUND_READY') {
+          state.opponentNextReady = true;
+          if (state.myNextReady) {
+            startNextRoundNow();
+          } else {
+            renderAll();
+          }
+        } else if (msg.type === 'REMATCH') {
+          showToast('對手發起再來一局！', 'success');
+          resetGameState('online', { myColor: state.myColor });
+        }
+      }
+
+      // ==========================================
+      // Bidding UI Builders (v1.1 On-Board + Synced Sidebar)
+      // ==========================================
+      function activeBidderColor() {
+        return state.mode === 'local' ? state.localBidder : state.myColor;
+      }
+
+      function isBiddingInteractive() {
+        if (state.phase !== 'bid') return false;
+        if (state.mode === 'local' && state.localPrivacyLocked) return false;
+        if (state.mode === 'online' && state.myBidSubmitted) return false;
+        return true;
+      }
+
+      function adjustDraftBid(idx, delta) {
+        if (!isBiddingInteractive()) return;
+        const bidder = activeBidderColor();
+        const avail = state.points[bidder];
+        const cur = state.draftBids[idx] || 1;
+        const sum = state.draftBids.reduce((a, b) => a + b, 0);
+        let next = cur + delta;
+        if (next < 1) next = 1;
+        if (delta > 0 && sum + delta > avail) return;
+        state.draftBids[idx] = next;
+        SoundFX.place();
+        syncBidValuesToUI(bidder);
+        drawBoard();
+      }
+
+      function setDraftBidValue(idx, rawVal) {
+        if (!isBiddingInteractive()) return;
+        const bidder = activeBidderColor();
+        const v = Math.max(1, parseInt(rawVal, 10) || 1);
+        state.draftBids[idx] = v;
+        syncBidValuesToUI(bidder);
+        drawBoard();
+      }
+
+      function setAllBidsZero() {
+        if (!isBiddingInteractive()) return;
+        const bidder = activeBidderColor();
+        state.draftBids = state.candidates.map(() => 1);
+        syncBidValuesToUI(bidder);
+        drawBoard();
+      }
+
+      function setAllBidsEven() {
+        if (!isBiddingInteractive()) return;
+        const bidder = activeBidderColor();
+        const avail = state.points[bidder];
+        const n = state.candidates.length;
+        if (n === 0) return;
+        const base = Math.floor(avail / n);
+        const extra = avail % n;
+        state.draftBids = state.candidates.map((_, i) => base + (i < extra ? 1 : 0));
+        syncBidValuesToUI(bidder);
+        drawBoard();
+      }
+
+      function buildBidInputs(bidderColor) {
+        state.draftBids = state.candidates.map(() => 1);
+        buildBoardBidOverlay(bidderColor);
+        syncBidValuesToUI(bidderColor);
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function buildBoardBidOverlay(bidderColor) {
+        const available = state.points[bidderColor];
+        el.topBidRowContainer.innerHTML = '';
+
+        state.candidates.forEach((pt, idx) => {
+          const card = document.createElement('div');
+          card.className = 'rounded-lg bg-[#f3ecdc] border border-[#d8cbb8] px-1.5 py-1 flex items-center justify-between gap-1 transition hover:border-[#c97455]';
+          card.innerHTML = `
+            <div class="flex items-center gap-1 min-w-0">
+              <span class="w-4 h-4 rounded-full bg-[#c97455] text-[#fffdf9] text-[10px] font-black flex items-center justify-center shrink-0">${LABELS[idx]}</span>
+              <span class="text-[10px] sm:text-[11px] font-extrabold text-[#3a2c24] truncate">${coordName(pt.r, pt.c)}</span>
+            </div>
+            <div class="flex items-center gap-0.5 shrink-0">
+              <button type="button" data-top-step="-1" data-idx="${idx}" class="w-5 h-6 sm:w-6 rounded bg-[#faf5e8] hover:bg-[#c97455] hover:text-[#fffdf9] border border-[#c8baa3] text-[#3a2c24] font-black text-xs transition disabled:opacity-35" aria-label="減少候選 ${LABELS[idx]} 下注">-</button>
+              <input type="number" min="1" max="${available}" step="1" value="${state.draftBids[idx] || 1}" data-top-bid-idx="${idx}" class="bid-input w-7 sm:w-8 h-6 rounded bg-[#fffdf9] border border-[#c97455]/60 text-center text-xs font-black text-[#c97455] focus:outline-none focus:border-[#a95a3e]" aria-label="候選 ${LABELS[idx]} 下注點數" />
+              <button type="button" data-top-step="1" data-idx="${idx}" class="w-5 h-6 sm:w-6 rounded bg-[#faf5e8] hover:bg-[#c97455] hover:text-[#fffdf9] border border-[#c8baa3] text-[#3a2c24] font-black text-xs transition disabled:opacity-35" aria-label="增加候選 ${LABELS[idx]} 下注">+</button>
+            </div>
+          `;
+
+          card.addEventListener('mouseenter', () => {
+            state.highlightCandidateIdx = idx;
+            drawBoard();
+          });
+          card.addEventListener('mouseleave', () => {
+            state.highlightCandidateIdx = -1;
+            drawBoard();
+          });
+
+          el.topBidRowContainer.appendChild(card);
+        });
+
+        el.topBidRowContainer.querySelectorAll('button[data-top-step]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            adjustDraftBid(parseInt(btn.dataset.idx, 10), parseInt(btn.dataset.topStep, 10));
+          });
+        });
+
+        el.topBidRowContainer.querySelectorAll('input[data-top-bid-idx]').forEach(inp => {
+          inp.addEventListener('input', () => {
+            setDraftBidValue(parseInt(inp.dataset.topBidIdx, 10), inp.value);
+          });
+        });
+      }
+
+      function syncBidValuesToUI(bidderColor) {
+        const available = state.points[bidderColor];
+        const sum = state.draftBids.reduce((a, b) => a + b, 0);
+        const rem = available - sum;
+        const carry = rem >= 0 ? Math.floor(rem / 2) : 0;
+        const interactive = isBiddingInteractive();
+        const nonPlacer = otherColor(state.placer);
+
+        // Sync inputs in top single-row dock
+        state.candidates.forEach((_, idx) => {
+          const val = state.draftBids[idx] || 1;
+          const tInp = el.topBidRowContainer.querySelector(`input[data-top-bid-idx="${idx}"]`);
+          if (tInp && document.activeElement !== tInp) tInp.value = String(val);
+
+          const minusBtn = el.topBidRowContainer.querySelector(`button[data-top-step="-1"][data-idx="${idx}"]`);
+          const plusBtn = el.topBidRowContainer.querySelector(`button[data-top-step="1"][data-idx="${idx}"]`);
+          if (minusBtn) minusBtn.disabled = !interactive || val <= 1;
+          if (plusBtn) plusBtn.disabled = !interactive || rem <= 0;
+        });
+
+        el.dockSubmitBtn.disabled = rem < 0 || !interactive;
+
+        // Sync on-board compact dock
+        el.dockBidderTag.textContent = `${colorLabel(bidderColor)}秘密下注`;
+        el.dockAvailText.textContent = `可用 ${available} 點`;
+        el.dockRemainText.textContent = rem < 0
+          ? `超支 ${Math.abs(rem)} 點！`
+          : `剩餘 ${rem} 點（下回合保留 +${carry}）`;
+        el.dockRemainText.className = rem < 0 ? 'font-extrabold text-[#b54834]' : 'font-extrabold text-[#4d6178]';
+        el.dockTieTip.textContent = `平手：${colorLabel(nonPlacer)}得子`;
+        el.dockZeroBtn.disabled = !interactive;
+        el.dockEvenBtn.disabled = !interactive;
+        if (state.mode === 'online' && state.myBidSubmitted) {
+          el.dockSubmitBtn.textContent = '已鎖定，等待對手下注...';
+        } else {
+          el.dockSubmitBtn.textContent = '鎖定秘密下注';
+        }
+      }
+
+      // ==========================================
+      // Main UI Rendering
+      // ==========================================
+      function renderAll() {
+        renderHeaderAndCards();
+        renderActionPanels();
+        renderHistory();
+        renderTimerUI();
+        drawBoard();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderHeaderAndCards() {
+        el.roundBadge.textContent = `第 ${state.round} 回合`;
+        const modeNames = {
+          online: `線上對戰 · 房間 ${state.roomCode || '---'}`,
+          ai: state.aiDifficulty === 'devil' ? '單人對戰 · 魔鬼級 AI' : '單人對戰 · 標準 AI',
+          local: '同機雙人對戰'
+        };
+        el.modeLabel.textContent = modeNames[state.mode];
+
+        // Stepper
+        el.stepPlace.classList.toggle('active', state.phase === 'place');
+        el.stepBid.classList.toggle('active', state.phase === 'bid');
+        el.stepReveal.classList.toggle('active', state.phase === 'reveal' || state.phase === 'gameover');
+
+        // Names
+        if (state.mode === 'online') {
+          el.blackName.textContent = state.myColor === 'black' ? '黑方（你）' : '黑方（對手）';
+          el.whiteName.textContent = state.myColor === 'white' ? '白方（你）' : '白方（對手）';
+        } else if (state.mode === 'ai') {
+          el.blackName.textContent = state.myColor === 'black' ? '黑方（你）' : '黑方（AI）';
+          el.whiteName.textContent = state.myColor === 'white' ? '白方（你）' : '白方（AI）';
+        } else {
+          el.blackName.textContent = '黑方（玩家 1）';
+          el.whiteName.textContent = '白方（玩家 2）';
+        }
+
+        // Role badges (Placer vs Tie Winner)
+        const blackIsPlacer = state.placer === 'black';
+        el.blackRoleTag.textContent = blackIsPlacer ? '本回合選子方' : '平手勝出方';
+        el.blackRoleTag.className = blackIsPlacer
+          ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#f5e2d9] text-[#a95a3e] border border-[#c97455]/45'
+          : 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#e3e9f0] text-[#4d6178] border border-[#8a9bb0]/60';
+
+        el.whiteRoleTag.textContent = !blackIsPlacer ? '本回合選子方' : '平手勝出方';
+        el.whiteRoleTag.className = !blackIsPlacer
+          ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#f5e2d9] text-[#a95a3e] border border-[#c97455]/45'
+          : 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#e3e9f0] text-[#4d6178] border border-[#8a9bb0]/60';
+
+        // Highlight active placer card during Phase 1
+        el.blackCard.className = `rounded-xl p-3 transition ${state.phase === 'place' && blackIsPlacer ? 'paper-card border-[#c97455]' : 'paper-card-soft'}`;
+        el.whiteCard.className = `rounded-xl p-3 transition ${state.phase === 'place' && !blackIsPlacer ? 'paper-card border-[#c97455]' : 'paper-card-soft'}`;
+
+        // Strictly Hide Opponent Points! (Rule 4)
+        if (state.mode === 'local') {
+          const showBlack = state.phase === 'bid' && state.localBidder === 'black' && !state.localPrivacyLocked;
+          const showWhite = state.phase === 'bid' && state.localBidder === 'white' && !state.localPrivacyLocked;
+          el.blackPointsDisplay.textContent = showBlack ? `${state.points.black}` : '???';
+          el.blackPointsDisplay.className = showBlack ? 'text-lg font-black text-[#c97455]' : 'text-lg font-black text-[#968373]';
+          el.whitePointsDisplay.textContent = showWhite ? `${state.points.white}` : '???';
+          el.whitePointsDisplay.className = showWhite ? 'text-lg font-black text-[#c97455]' : 'text-lg font-black text-[#968373]';
+        } else {
+          const myIsBlack = state.myColor === 'black';
+          el.blackPointsDisplay.textContent = myIsBlack ? `${state.points.black}` : '???';
+          el.blackPointsDisplay.className = myIsBlack ? 'text-lg font-black text-[#c97455]' : 'text-lg font-black text-[#968373]';
+          el.whitePointsDisplay.textContent = !myIsBlack ? `${state.points.white}` : '???';
+          el.whitePointsDisplay.className = !myIsBlack ? 'text-lg font-black text-[#c97455]' : 'text-lg font-black text-[#968373]';
+        }
+
+        el.blackSubStatus.textContent = state.phase === 'gameover' && state.lastOutcome?.winner === 'black' ? '🏆 獲勝！' : '先手執黑';
+        el.whiteSubStatus.textContent = state.phase === 'gameover' && state.lastOutcome?.winner === 'white' ? '🏆 獲勝！' : '後手執白';
+      }
+
+      function renderActionPanels() {
+        el.boardOverlay.classList.add('hidden');
+        el.boardOverlayBtn.classList.add('hidden');
+
+        // Phase 1: Placement Dock
+        if (state.phase === 'place') {
+          el.boardPlaceDock.classList.remove('hidden');
+          const needed = requiredCandidateCount();
+          el.placeDockCounter.textContent = `已選 ${state.candidates.length}/${needed}`;
+
+          const canIPlace = state.mode === 'local' || state.placer === state.myColor;
+          el.placeDockClearBtn.disabled = !canIPlace || state.candidates.length === 0;
+          el.placeDockConfirmBtn.disabled = !canIPlace || state.candidates.length !== needed;
+
+          if (!canIPlace) {
+            el.placeDockSlots.textContent = state.mode === 'ai'
+              ? `AI（${colorLabel(state.placer)}）思考中...`
+              : `等待對手（${colorLabel(state.placer)}）選子...`;
+          } else if (state.candidates.length === 0) {
+            el.placeDockSlots.textContent = `輪到${colorLabel(state.placer)}選直／橫／斜相連 3 空位`;
+          } else {
+            el.placeDockSlots.textContent = state.candidates.map((pt, i) => `${LABELS[i]}:${coordName(pt.r, pt.c)}`).join(' · ');
+          }
+        } else {
+          el.boardPlaceDock.classList.add('hidden');
+        }
+
+        // Phase 2: Single-Row Bid Dock
+        if (state.phase === 'bid') {
+          if (state.mode === 'local' && state.localPrivacyLocked) {
+            el.boardOverlay.classList.remove('hidden');
+            el.boardBidDock.classList.add('hidden');
+            el.boardOverlayTitle.textContent = `請交給【${colorLabel(state.localBidder)}】秘密下注`;
+            el.boardOverlayDesc.textContent = '為避免洩漏持有點數與下注分配，請確認對手未觀看螢幕後再點擊解鎖。';
+            el.boardOverlayBtn.textContent = `我是${colorLabel(state.localBidder)}，開始下注`;
+            el.boardOverlayBtn.classList.remove('hidden');
+          } else {
+            el.boardBidDock.classList.remove('hidden');
+            syncBidValuesToUI(activeBidderColor());
+          }
+        } else {
+          el.boardBidDock.classList.add('hidden');
+        }
+
+        // Phase 3: Reveal / Game Over Dock
+        if (state.phase === 'reveal' || state.phase === 'gameover') {
+          const out = state.lastOutcome;
+          if (!out) return;
+
+          el.boardRevealDock.classList.remove('hidden');
+          el.revealDockChips.innerHTML = state.candidates.map((pt, i) => {
+            const owner = out.owners[i];
+            return `
+              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#f3ecdc] border border-[#d8cbb8] font-bold text-[#3a2c24]">
+                <span>${LABELS[i]}</span>
+                <span class="w-2.5 h-2.5 rounded-full ${owner === 'black' ? 'stone-icon-black' : 'stone-icon-white border border-[#b9ab96]'}"></span>
+              </span>
+            `;
+          }).join('');
+
+          const bLines = out.blackLines.length;
+          if (out.winner === 'black' || out.winner === 'white') {
+            el.revealDockStatus.textContent = `🏆 ${colorLabel(out.winner)}獲勝！`;
+            el.revealDockStatus.className = 'px-2 py-0.5 rounded bg-[#c97455] text-[#fffdf9] font-black text-[11px]';
+          } else if (out.winner === 'draw') {
+            el.revealDockStatus.textContent = '平局';
+            el.revealDockStatus.className = 'px-2 py-0.5 rounded bg-[#8a9bb0] text-[#fffdf9] font-black text-[11px]';
+          } else if (out.tieLinesContinue) {
+            el.revealDockStatus.textContent = `同為 ${bLines} 條五連，繼續！`;
+            el.revealDockStatus.className = 'px-2 py-0.5 rounded bg-[#8a9bb0] text-[#fffdf9] font-black text-[11px]';
+          } else {
+            el.revealDockStatus.textContent = `第 ${state.round} 回合結算`;
+            el.revealDockStatus.className = 'px-2 py-0.5 rounded bg-[#e3e9f0] border border-[#8a9bb0]/60 text-[#3f5268] font-black text-[11px]';
+          }
+
+          // Carryover note in history panel
+          el.carryoverInlineNote.classList.remove('hidden');
+          if (state.mode === 'local') {
+            el.carryoverInlineNote.textContent = '雙方剩餘點數已各自「⌊剩餘/2⌋」秘密保留，下回合各補充 +10 點。';
+          } else {
+            el.carryoverInlineNote.textContent = `你剩餘 ${out.myRem} 點 → 保留 ${out.myCarry} 點，下回合 +10 共 ${out.myCarry + 10} 點。`;
+          }
+
+          if (state.phase === 'gameover') {
+            el.revealDockNextBtn.classList.add('hidden');
+            el.revealDockRematchBtn.classList.remove('hidden');
+            el.shareResultBtn.classList.remove('hidden');
+          } else {
+            el.revealDockRematchBtn.classList.add('hidden');
+            el.shareResultBtn.classList.add('hidden');
+            el.revealDockNextBtn.classList.remove('hidden');
+            if (state.mode === 'online' && state.myNextReady) {
+              el.revealDockNextBtn.disabled = true;
+              el.revealDockNextBtn.textContent = '等待對手...';
+            } else {
+              el.revealDockNextBtn.disabled = false;
+              el.revealDockNextBtn.textContent = `下一回合（${colorLabel(otherColor(state.placer))}選子）`;
+            }
+          }
+        } else {
+          el.boardRevealDock.classList.add('hidden');
+          el.shareResultBtn.classList.add('hidden');
+          el.carryoverInlineNote.classList.add('hidden');
+        }
+      }
+
+      function renderHistory() {
+        let bCount = 0, wCount = 0;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (state.board[r][c] === 'black') bCount++;
+            else if (state.board[r][c] === 'white') wCount++;
+          }
+        }
+        el.stoneCountSummary.textContent = `黑 ${bCount} · 白 ${wCount}`;
+
+        if (state.history.length === 0) {
+          el.historyList.innerHTML = '<div class="text-[#968373] text-center py-6 font-medium">尚無回合紀錄</div>';
+          return;
+        }
+
+        el.historyList.innerHTML = state.history.map(item => {
+          const chips = item.candidates.map((pt, i) => {
+            const owner = item.owners[i];
+            const bidNote = item.myBids ? ` (${item.myBids[i]}點)` : '';
+            return `
+              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#faf5e8] border border-[#d8cbb8] text-[11px] font-bold text-[#3a2c24]">
+                <span class="w-2.5 h-2.5 rounded-full ${owner === 'black' ? 'stone-icon-black' : 'stone-icon-white border border-[#b9ab96]'}"></span>
+                <span>${coordName(pt.r, pt.c)}${bidNote}</span>
+              </span>
+            `;
+          }).join('');
+          return `
+            <div class="rounded-lg bg-[#f3ecdc] border border-[#d8cbb8] p-2 space-y-1.5">
+              <div class="flex justify-between text-[11px] text-[#6e5a4b] font-bold">
+                <span class="text-[#a95a3e]">第 ${item.round} 回合</span>
+                <span>選子：${colorLabel(item.placer)}</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">${chips}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // ==========================================
+      // HTML5 Canvas Board Renderer (Cream & Terracotta Tabletop)
+      // ==========================================
+      let boardMetrics = { pad: 28, cell: 32, size: 500 };
+
+      function resizeCanvas() {
+        const rect = el.canvas.parentElement.getBoundingClientRect();
+        const inner = Math.max(240, Math.floor(Math.min(rect.width, rect.height) - (window.innerWidth < 640 ? 12 : 20)));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        el.canvas.width = inner * dpr;
+        el.canvas.height = inner * dpr;
+        el.canvas.style.width = `${inner}px`;
+        el.canvas.style.height = `${inner}px`;
+        const ctx = el.canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const pad = Math.max(22, Math.round(inner * 0.068));
+        const cell = (inner - pad * 2) / (BOARD_SIZE - 1);
+        boardMetrics = { pad, cell, size: inner };
+        drawBoard();
+      }
+
+      function drawBoard() {
+        const ctx = el.canvas.getContext('2d');
+        const { pad, cell, size } = boardMetrics;
+
+        // Warm parchment / light natural maple surface
+        const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+        bgGrad.addColorStop(0, '#f7efe0');
+        bgGrad.addColorStop(0.5, '#efe4ce');
+        bgGrad.addColorStop(1, '#e6d6bc');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, size, size);
+
+        // Subtle paper-grid texture
+        ctx.strokeStyle = 'rgba(138, 118, 96, 0.08)';
+        ctx.lineWidth = 1;
+        for (let p = 10; p < size; p += 16) {
+          ctx.beginPath();
+          ctx.moveTo(0, p);
+          ctx.lineTo(size, p);
+          ctx.stroke();
+        }
+
+        // Outer border accent inside board
+        ctx.strokeStyle = 'rgba(201, 116, 85, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pad - 6, pad - 6, size - pad * 2 + 12, size - pad * 2 + 12);
+
+        // Grid lines in warm dark espresso
+        ctx.strokeStyle = 'rgba(74, 57, 45, 0.65)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < BOARD_SIZE; i++) {
+          const pos = pad + i * cell;
+          ctx.beginPath();
+          ctx.moveTo(pad, pos);
+          ctx.lineTo(size - pad, pos);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(pos, pad);
+          ctx.lineTo(pos, size - pad);
+          ctx.stroke();
+        }
+
+        // Coordinate labels
+        ctx.fillStyle = '#6e5a4b';
+        ctx.font = `700 ${Math.max(9, Math.round(cell * 0.32))}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let i = 0; i < BOARD_SIZE; i++) {
+          const pos = pad + i * cell;
+          ctx.fillText(COL_LABELS[i], pos, pad * 0.42);
+          ctx.fillText(String(BOARD_SIZE - i), pad * 0.42, pos);
+        }
+
+        // Star points (天元 & 四星位)
+        const stars = [[3, 3], [3, 11], [11, 3], [11, 11], [7, 7]];
+        ctx.fillStyle = '#5c4738';
+        for (const [r, c] of stars) {
+          ctx.beginPath();
+          ctx.arc(pad + c * cell, pad + r * cell, Math.max(2.5, cell * 0.11), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Placed Stones
+        const radius = cell * 0.43;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            const color = state.board[r][c];
+            if (!color) continue;
+            drawStone(ctx, pad + c * cell, pad + r * cell, radius, color);
+          }
+        }
+
+        // Highlight latest round's revealed stones
+        if ((state.phase === 'reveal' || state.phase === 'gameover') && state.candidates.length > 0) {
+          state.candidates.forEach((pt, idx) => {
+            const x = pad + pt.c * cell;
+            const y = pad + pt.r * cell;
+            ctx.strokeStyle = '#c97455';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(x, y, radius + 2.2, 0, Math.PI * 2);
+            ctx.stroke();
+
+            const owner = state.board[pt.r][pt.c];
+            ctx.fillStyle = owner === 'black' ? '#f5e2d9' : '#c97455';
+            ctx.font = `800 ${Math.max(10, Math.round(cell * 0.38))}px Inter, sans-serif`;
+            ctx.fillText(LABELS[idx], x, y + 0.5);
+          });
+        }
+
+        // Active Candidate Markers (Phase 1 & Phase 2)
+        if (state.phase === 'place' || state.phase === 'bid') {
+          state.candidates.forEach((pt, idx) => {
+            const x = pad + pt.c * cell;
+            const y = pad + pt.r * cell;
+            const isHi = state.highlightCandidateIdx === idx;
+            const showBid = state.phase === 'bid' && isBiddingInteractive();
+            const bidVal = showBid ? (state.draftBids[idx] || 0) : null;
+
+            ctx.save();
+            ctx.fillStyle = isHi ? '#687b92' : (bidVal > 0 ? '#a95a3e' : '#c97455');
+            ctx.strokeStyle = isHi ? '#3f5268' : '#7b3922';
+            ctx.lineWidth = isHi ? 3 : 2.2;
+            ctx.beginPath();
+            ctx.arc(x, y, radius * (isHi ? 1.08 : 0.98), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#fffdf9';
+            ctx.font = `900 ${Math.max(11, Math.round(cell * 0.44))}px Inter, sans-serif`;
+            ctx.fillText(LABELS[idx], x, y + 0.5);
+            ctx.restore();
+          });
+        }
+
+        // Legal next-cell guides & hover preview during Phase 1 (3-consecutive rule)
+        const canIPlace = state.phase === 'place' && (state.mode === 'local' || state.placer === state.myColor);
+        if (canIPlace && state.candidates.length < 3) {
+          const legalSet = getLegalNextCells(state.board, state.candidates);
+          // Show subtle guide rings when 1 or 2 stones are already placed
+          if (state.candidates.length > 0) {
+            for (const key of legalSet) {
+              const [lr, lc] = key.split(',').map(Number);
+              const gx = pad + lc * cell;
+              const gy = pad + lr * cell;
+              ctx.save();
+              ctx.strokeStyle = 'rgba(104, 123, 146, 0.85)';
+              ctx.fillStyle = 'rgba(138, 155, 176, 0.22)';
+              ctx.lineWidth = 1.8;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.arc(gx, gy, radius * 0.78, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+          if (state.hoverCell) {
+            const { r, c } = state.hoverCell;
+            const isLegal = legalSet.has(`${r},${c}`);
+            if (isLegal) {
+              const x = pad + c * cell;
+              const y = pad + r * cell;
+              ctx.save();
+              ctx.strokeStyle = '#c97455';
+              ctx.fillStyle = 'rgba(201, 116, 85, 0.26)';
+              ctx.lineWidth = 2.2;
+              ctx.setLineDash([4, 3]);
+              ctx.beginPath();
+              ctx.arc(x, y, radius * 0.92, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+        }
+
+        // Exact-5 Winning Lines Highlight
+        if (state.winningLines.length > 0) {
+          for (const line of state.winningLines) {
+            const first = line.cells[0];
+            const last = line.cells[line.cells.length - 1];
+            ctx.save();
+            ctx.strokeStyle = line.color === 'black' ? '#c97455' : '#687b92';
+            ctx.lineWidth = Math.max(4.5, cell * 0.17);
+            ctx.lineCap = 'round';
+            ctx.shadowColor = line.color === 'black' ? 'rgba(201, 116, 85, 0.55)' : 'rgba(104, 123, 146, 0.55)';
+            ctx.shadowBlur = 8;
+            ctx.beginPath();
+            ctx.moveTo(pad + first[1] * cell, pad + first[0] * cell);
+            ctx.lineTo(pad + last[1] * cell, pad + last[0] * cell);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
+      function drawStone(ctx, x, y, r, color) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(58, 44, 36, 0.35)';
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetX = 1.5;
+        ctx.shadowOffsetY = 2;
+
+        const grad = ctx.createRadialGradient(x - r * 0.32, y - r * 0.32, r * 0.1, x, y, r);
+        if (color === 'black') {
+          grad.addColorStop(0, '#6e5c50');
+          grad.addColorStop(0.45, '#352820');
+          grad.addColorStop(1, '#1c1410');
+        } else {
+          grad.addColorStop(0, '#ffffff');
+          grad.addColorStop(0.65, '#f7f2e8');
+          grad.addColorStop(1, '#d8ccba');
+        }
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (color === 'white') {
+          ctx.shadowColor = 'transparent';
+          ctx.strokeStyle = 'rgba(110, 90, 75, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function getCellFromEvent(evt) {
+        const rect = el.canvas.getBoundingClientRect();
+        const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+        const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+        const x = clientX - rect.left;
+        const y = clientY - rect.top;
+        const c = Math.round((x - boardMetrics.pad) / boardMetrics.cell);
+        const r = Math.round((y - boardMetrics.pad) / boardMetrics.cell);
+        if (r < 0 || r >= BOARD_SIZE || c < 0 || c >= BOARD_SIZE) return null;
+        return { r, c };
+      }
+
+      function handleBoardClick(evt) {
+        if (state.phase === 'bid' && isBiddingInteractive()) {
+          const cell = getCellFromEvent(evt);
+          if (!cell) return;
+          const cIdx = state.candidates.findIndex(p => p.r === cell.r && p.c === cell.c);
+          if (cIdx !== -1) adjustDraftBid(cIdx, 1);
+          return;
+        }
+        if (state.phase !== 'place') return;
+        const canIPlace = state.mode === 'local' || state.placer === state.myColor;
+        if (!canIPlace) return;
+
+        const cell = getCellFromEvent(evt);
+        if (!cell) return;
+        const { r, c } = cell;
+        if (state.board[r][c] !== null) return;
+
+        const existingIdx = state.candidates.findIndex(p => p.r === r && p.c === c);
+        if (existingIdx !== -1) {
+          state.candidates.splice(existingIdx, 1);
+          SoundFX.remove();
+        } else if (state.candidates.length < 3) {
+          const legalSet = getLegalNextCells(state.board, state.candidates);
+          if (!legalSet.has(`${r},${c}`)) {
+            showToast('不合法位置！必須選擇直向、橫向或斜向 3 個相連空位', 'error');
+            return;
+          }
+          state.candidates.push({ r, c });
+          SoundFX.place();
+        } else {
+          showToast('已選滿 3 顆相連候選子，可點擊已選位置取消重選', 'info');
+        }
+        renderAll();
+      }
+
+      // ==========================================
+      // Event Listeners
+      // ==========================================
+      el.canvas.addEventListener('click', handleBoardClick);
+      el.canvas.addEventListener('mousemove', (e) => {
+        state.hoverCell = getCellFromEvent(e);
+        drawBoard();
+      });
+      el.canvas.addEventListener('mouseleave', () => {
+        state.hoverCell = null;
+        drawBoard();
+      });
+
+      function clearCandidatesAction() {
+        state.candidates = [];
+        SoundFX.remove();
+        renderAll();
+      }
+      el.placeDockClearBtn.addEventListener('click', clearCandidatesAction);
+      el.placeDockConfirmBtn.addEventListener('click', confirmCandidatesPlacement);
+      el.dockZeroBtn.addEventListener('click', setAllBidsZero);
+      el.dockEvenBtn.addEventListener('click', setAllBidsEven);
+      el.dockSubmitBtn.addEventListener('click', submitCurrentBid);
+
+      el.canvas.addEventListener('contextmenu', (e) => {
+        if (state.phase === 'bid' && isBiddingInteractive()) {
+          const cell = getCellFromEvent(e);
+          if (!cell) return;
+          const cIdx = state.candidates.findIndex(p => p.r === cell.r && p.c === cell.c);
+          if (cIdx !== -1) {
+            e.preventDefault();
+            adjustDraftBid(cIdx, -1);
+          }
+        }
+      });
+
+      el.boardOverlayBtn.addEventListener('click', () => {
+        if (state.mode === 'local' && state.localPrivacyLocked) {
+          state.localPrivacyLocked = false;
+          startStageTimer();
+          renderAll();
+        }
+      });
+
+      function handleRematchAction() {
+        if (state.mode === 'online') {
+          sendPeerMessage({ type: 'REMATCH' });
+          resetGameState('online', { myColor: state.myColor });
+        } else {
+          resetGameState(state.mode, { myColor: state.myColor, aiDifficulty: state.aiDifficulty });
+        }
+      }
+
+      el.revealDockNextBtn.addEventListener('click', proceedToNextRound);
+      el.revealDockRematchBtn.addEventListener('click', handleRematchAction);
+
+      // ==========================================
+      // Game-Over Screenshot Poster & Social Share
+      // ==========================================
+      let lastPosterDataUrl = '';
+      let lastPosterBlob = null;
+
+      function getShareSummaryText() {
+        const out = state.lastOutcome;
+        const winnerText = out && out.winner === 'black'
+          ? '黑方精準五連獲勝！'
+          : out && out.winner === 'white'
+            ? '白方精準五連獲勝！'
+            : '雙方平局收場！';
+        const bLines = out ? out.blackLines.length : 0;
+        const wLines = out ? out.whiteLines.length : 0;
+        const url = state.roomCode ? buildShareUrl(state.roomCode) : (window.location.href || '').split('#')[0];
+        return `【魔鬼五子棋 · 三子隱匿競標】第 ${state.round} 回合結算：${winnerText}（五連線 黑 ${bLines} : 白 ${wLines}）快來挑戰一場心理博弈吧！ ${url}`;
+      }
+
+      function generateResultPoster() {
+        const W = 900;
+        const H = 1120;
+        const off = document.createElement('canvas');
+        off.width = W;
+        off.height = H;
+        const ctx = off.getContext('2d');
+
+        // 1. Cream graph-paper background
+        ctx.fillStyle = '#efe8d8';
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = 'rgba(120, 102, 82, 0.1)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= W; x += 24) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+        }
+        for (let y = 0; y <= H; y += 24) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
+
+        // 2. Dual-tone vintage border
+        ctx.strokeStyle = '#c97455';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(18, 18, W - 36, H - 36);
+        ctx.strokeStyle = '#8a9bb0';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(28, 28, W - 56, H - 56);
+
+        // 3. Header title
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#3a2c24';
+        ctx.font = '900 42px "Noto Sans TC", Inter, sans-serif';
+        ctx.fillText('魔鬼五子棋 · DEVIL\'S GOMOKU', W / 2, 92);
+
+        const modeText = state.mode === 'online'
+          ? `線上連線對戰${state.roomCode ? ` · 房間 ${state.roomCode}` : ''}`
+          : state.mode === 'ai'
+            ? (state.aiDifficulty === 'devil' ? '單人對戰 · 魔鬼級 AI' : '單人對戰 · 標準 AI')
+            : '同機雙人對戰';
+        ctx.fillStyle = '#6e5a4b';
+        ctx.font = '700 20px "Noto Sans TC", Inter, sans-serif';
+        ctx.fillText(`${modeText}  |  共 ${state.round} 回合`, W / 2, 130);
+
+        // 4. Winner Banner Pill
+        const out = state.lastOutcome;
+        const winLabel = out && out.winner === 'black'
+          ? '🏆 黑方連成精準 5 子獲勝！'
+          : out && out.winner === 'white'
+            ? '🏆 白方連成精準 5 子獲勝！'
+            : '🤝 棋盤已滿 · 雙方平局';
+        ctx.fillStyle = '#c97455';
+        ctx.beginPath();
+        ctx.roundRect(140, 152, W - 280, 56, 14);
+        ctx.fill();
+        ctx.fillStyle = '#fffdf9';
+        ctx.font = '900 26px "Noto Sans TC", Inter, sans-serif';
+        ctx.fillText(winLabel, W / 2, 189);
+
+        // 5. Board Frame + Live Canvas Snapshot
+        const boardDrawSize = 700;
+        const bx = (W - boardDrawSize) / 2;
+        const by = 232;
+
+        // Offset 3D shadow matching UI
+        ctx.fillStyle = '#8a9bb0';
+        ctx.fillRect(bx + 8, by, boardDrawSize, boardDrawSize);
+        ctx.fillStyle = '#c97455';
+        ctx.fillRect(bx, by + 8, boardDrawSize, boardDrawSize);
+        ctx.fillStyle = '#faf5e8';
+        ctx.fillRect(bx, by, boardDrawSize, boardDrawSize);
+        ctx.strokeStyle = '#c97455';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(bx, by, boardDrawSize, boardDrawSize);
+
+        // Draw current board canvas crisply inside
+        ctx.drawImage(el.canvas, bx + 14, by + 14, boardDrawSize - 28, boardDrawSize - 28);
+
+        // 6. Stats & Footer
+        let bCount = 0, wCount = 0;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (state.board[r][c] === 'black') bCount++;
+            else if (state.board[r][c] === 'white') wCount++;
+          }
+        }
+        const bLines = out ? out.blackLines.length : 0;
+        const wLines = out ? out.whiteLines.length : 0;
+
+        ctx.fillStyle = '#3a2c24';
+        ctx.font = '800 22px "Noto Sans TC", Inter, sans-serif';
+        ctx.fillText(`精準五連線：黑方 ${bLines} 條  vs  白方 ${wLines} 條   ·   落子數：黑 ${bCount} / 白 ${wCount}`, W / 2, 982);
+
+        ctx.fillStyle = '#6e5a4b';
+        ctx.font = '600 18px "Noto Sans TC", Inter, sans-serif';
+        ctx.fillText('《魔鬼的計謀》三子隱匿競標規則 · 來挑戰你的心理博弈！', W / 2, 1026);
+
+        ctx.fillStyle = '#8a9bb0';
+        ctx.font = '700 16px Inter, sans-serif';
+        ctx.fillText('DEVIL\'S GOMOKU v1.2', W / 2, 1064);
+
+        lastPosterDataUrl = off.toDataURL('image/png');
+        el.sharePreviewImg.src = lastPosterDataUrl;
+
+        if (off.toBlob) {
+          off.toBlob((blob) => { lastPosterBlob = blob; }, 'image/png');
+        }
+      }
+
+      function downloadPosterPng() {
+        if (!lastPosterDataUrl) generateResultPoster();
+        const a = document.createElement('a');
+        a.href = lastPosterDataUrl;
+        a.download = `devils-gomoku-round${state.round}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('已下載戰績截圖 PNG，可直接上傳至 IG 或 LINE！', 'success');
+      }
+
+      el.shareResultBtn.addEventListener('click', () => {
+        generateResultPoster();
+        el.shareModal.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      });
+
+      el.closeShareBtn.addEventListener('click', () => {
+        el.shareModal.classList.add('hidden');
+      });
+
+      el.downloadShotBtn.addEventListener('click', downloadPosterPng);
+
+      el.nativeShareBtn.addEventListener('click', async () => {
+        const text = getShareSummaryText();
+        const shareUrl = state.roomCode ? buildShareUrl(state.roomCode) : (window.location.href || '').split('#')[0];
+
+        if (navigator.share) {
+          try {
+            if (lastPosterBlob && navigator.canShare) {
+              const file = new File([lastPosterBlob], `devils-gomoku-round${state.round}.png`, { type: 'image/png' });
+              if (navigator.canShare({ files: [file] })) {
+                await navigator.share({ title: '魔鬼五子棋戰績', text, files: [file] });
+                showToast('分享完成！', 'success');
+                return;
+              }
+            }
+            await navigator.share({ title: '魔鬼五子棋戰績', text, url: shareUrl });
+            showToast('分享完成！', 'success');
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        // Desktop fallback: download PNG + copy share text
+        downloadPosterPng();
+        copyToClipboard(text, '已下載截圖並複製戰績連結，可直接貼到 IG / LINE！');
+      });
+
+      el.shareLineBtn.addEventListener('click', () => {
+        const text = getShareSummaryText();
+        const lineUrl = `https://line.me/R/msg/text/?${encodeURIComponent(text)}`;
+        window.open(lineUrl, '_blank', 'noopener,noreferrer');
+      });
+
+      el.copyShareTextBtn.addEventListener('click', () => {
+        copyToClipboard(getShareSummaryText(), '已複製戰績文字與對戰連結！');
+      });
+
+      // Header buttons
+      el.soundToggleBtn.addEventListener('click', () => {
+        SoundFX.muted = !SoundFX.muted;
+        el.soundIcon.setAttribute('data-lucide', SoundFX.muted ? 'volume-x' : 'volume-2');
+        if (window.lucide) lucide.createIcons();
+        showToast(SoundFX.muted ? '已靜音' : '已開啟音效', 'info');
+      });
+
+      el.roomBadgeBtn.addEventListener('click', () => {
+        if (state.roomCode) {
+          copyToClipboard(buildShareUrl(state.roomCode), `已複製房間 ${state.roomCode} 對戰連結！`);
+        }
+      });
+
+      el.rulesBtn.addEventListener('click', () => el.rulesModal.classList.remove('hidden'));
+      el.closeRulesBtn.addEventListener('click', () => el.rulesModal.classList.add('hidden'));
+      el.confirmRulesBtn.addEventListener('click', () => el.rulesModal.classList.add('hidden'));
+
+      el.lobbyBtn.addEventListener('click', () => {
+        el.lobbyModal.classList.remove('hidden');
+        stopStageTimer();
+        renderTimerUI();
+      });
+      el.closeLobbyBtn.addEventListener('click', () => {
+        el.lobbyModal.classList.add('hidden');
+        startStageTimer();
+        renderTimerUI();
+      });
+
+      // Lobby tabs
+      document.querySelectorAll('.lobby-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.lobbyTab;
+          document.querySelectorAll('.lobby-tab').forEach(b => {
+            const active = b.dataset.lobbyTab === target;
+            b.className = active
+              ? 'lobby-tab active px-3 py-2.5 rounded-xl border-2 border-[#a95a3e] bg-[#c97455] text-[#fffdf9] text-xs font-extrabold flex flex-col items-center gap-1 shadow-sm transition'
+              : 'lobby-tab px-3 py-2.5 rounded-xl border-2 border-[#d8cbb8] bg-[#f3ecdc] text-[#6e5a4b] text-xs font-bold flex flex-col items-center gap-1 hover:bg-[#ebe1cd] transition';
+          });
+          el.tabOnline.classList.toggle('hidden', target !== 'online');
+          el.tabAi.classList.toggle('hidden', target !== 'ai');
+          el.tabLocal.classList.toggle('hidden', target !== 'local');
+        });
+      });
+
+      // Online room controls
+      el.createRoomBtn.addEventListener('click', createOnlineRoom);
+      el.copyCodeBtn.addEventListener('click', () => {
+        if (state.roomCode) copyToClipboard(state.roomCode, `已複製房間編號 ${state.roomCode}`);
+      });
+      el.copyLinkBtn.addEventListener('click', () => {
+        if (el.shareLinkInput.value) copyToClipboard(el.shareLinkInput.value, '已複製對戰分享連結！');
+      });
+      el.joinRoomBtn.addEventListener('click', () => joinOnlineRoom(el.joinRoomInput.value));
+      el.joinRoomInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') joinOnlineRoom(el.joinRoomInput.value);
+      });
+
+      // AI options
+      let selectedAiSide = 'black';
+      let selectedAiDiff = 'devil';
+      function updateAiOptionStyles() {
+        el.aiSideBlack.className = selectedAiSide === 'black'
+          ? 'ai-side-btn active py-2.5 px-3 rounded-xl border-2 border-[#a95a3e] bg-[#f5e2d9] text-[#8f442b] text-xs font-extrabold flex items-center justify-center gap-2'
+          : 'ai-side-btn py-2.5 px-3 rounded-xl border-2 border-[#d8cbb8] bg-[#faf5e8] text-[#6e5a4b] text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#fffcf5]';
+        el.aiSideWhite.className = selectedAiSide === 'white'
+          ? 'ai-side-btn active py-2.5 px-3 rounded-xl border-2 border-[#a95a3e] bg-[#f5e2d9] text-[#8f442b] text-xs font-extrabold flex items-center justify-center gap-2'
+          : 'ai-side-btn py-2.5 px-3 rounded-xl border-2 border-[#d8cbb8] bg-[#faf5e8] text-[#6e5a4b] text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#fffcf5]';
+
+        el.aiDiffNormal.className = selectedAiDiff === 'normal'
+          ? 'ai-diff-btn active py-2 px-3 rounded-xl border-2 border-[#a95a3e] bg-[#f5e2d9] text-[#8f442b] text-xs font-extrabold'
+          : 'ai-diff-btn py-2 px-3 rounded-xl border-2 border-[#d8cbb8] bg-[#faf5e8] text-[#6e5a4b] text-xs font-bold hover:bg-[#fffcf5]';
+        el.aiDiffDevil.className = selectedAiDiff === 'devil'
+          ? 'ai-diff-btn active py-2 px-3 rounded-xl border-2 border-[#a95a3e] bg-[#f5e2d9] text-[#8f442b] text-xs font-extrabold'
+          : 'ai-diff-btn py-2 px-3 rounded-xl border-2 border-[#d8cbb8] bg-[#faf5e8] text-[#6e5a4b] text-xs font-bold hover:bg-[#fffcf5]';
+      }
+
+      el.aiSideBlack.addEventListener('click', () => { selectedAiSide = 'black'; updateAiOptionStyles(); });
+      el.aiSideWhite.addEventListener('click', () => { selectedAiSide = 'white'; updateAiOptionStyles(); });
+      el.aiDiffNormal.addEventListener('click', () => { selectedAiDiff = 'normal'; updateAiOptionStyles(); });
+      el.aiDiffDevil.addEventListener('click', () => { selectedAiDiff = 'devil'; updateAiOptionStyles(); });
+
+      el.startAiBtn.addEventListener('click', () => {
+        cleanupPeer();
+        el.lobbyModal.classList.add('hidden');
+        resetGameState('ai', { myColor: selectedAiSide, aiDifficulty: selectedAiDiff });
+        showToast('AI 心理博弈對局開始！', 'success');
+      });
+
+      el.startLocalBtn.addEventListener('click', () => {
+        cleanupPeer();
+        el.lobbyModal.classList.add('hidden');
+        resetGameState('local');
+        showToast('同機雙人對戰開始！黑方先選 3 子', 'success');
+      });
+
+      // ==========================================
+      // Timer Settings Controls
+      // ==========================================
+      function syncTimerConfigUI() {
+        el.timerEnableToggle.checked = state.timerEnabled;
+        el.timerToggleLabel.textContent = state.timerEnabled ? '已開啟' : '已關閉';
+        el.timerToggleLabel.className = state.timerEnabled
+          ? 'text-[11px] font-extrabold text-[#a95a3e]'
+          : 'text-[11px] font-bold text-[#968373]';
+        el.timerConfigBody.classList.toggle('opacity-45', !state.timerEnabled);
+        el.timerConfigBody.classList.toggle('pointer-events-none', !state.timerEnabled);
+        el.timerSecondsInput.value = String(state.timerSeconds);
+        el.timerSecondsRange.value = String(state.timerSeconds);
+
+        document.querySelectorAll('.timer-preset-btn').forEach(btn => {
+          const val = parseInt(btn.dataset.timerPreset, 10);
+          const active = val === state.timerSeconds;
+          btn.className = active
+            ? 'timer-preset-btn py-1 rounded-lg border border-[#a95a3e] bg-[#f5e2d9] text-[11px] font-extrabold text-[#8f442b]'
+            : 'timer-preset-btn py-1 rounded-lg border border-[#d8cbb8] bg-[#faf5e8] text-[11px] font-bold text-[#6e5a4b] hover:bg-[#fffcf5]';
+        });
+      }
+
+      function applyTimerSettingChange() {
+        syncTimerConfigUI();
+        if (state.mode === 'online' && state.isHost && state.opponentConnected) {
+          sendPeerMessage({
+            type: 'ROOM_CONFIG',
+            timerEnabled: state.timerEnabled,
+            timerSeconds: state.timerSeconds
+          });
+        }
+        startStageTimer();
+        renderTimerUI();
+      }
+
+      el.timerEnableToggle.addEventListener('change', () => {
+        state.timerEnabled = el.timerEnableToggle.checked;
+        applyTimerSettingChange();
+      });
+
+      el.timerSecondsRange.addEventListener('input', () => {
+        state.timerSeconds = clampTimerSeconds(el.timerSecondsRange.value);
+        applyTimerSettingChange();
+      });
+
+      el.timerSecondsInput.addEventListener('change', () => {
+        const raw = parseInt(el.timerSecondsInput.value, 10);
+        if (raw > 180) showToast('計時器最長不可超過 3 分鐘（180 秒）', 'info');
+        state.timerSeconds = clampTimerSeconds(raw);
+        applyTimerSettingChange();
+      });
+
+      document.querySelectorAll('.timer-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.timerSeconds = clampTimerSeconds(btn.dataset.timerPreset);
+          applyTimerSettingChange();
+        });
+      });
+
+      // ==========================================
+      // Startup & URL Room Auto-Detect
+      // ==========================================
+      window.addEventListener('resize', resizeCanvas);
+      window.onload = () => {
+        syncTimerConfigUI();
+        resetGameState('ai', { myColor: 'black', aiDifficulty: 'devil' });
+        resizeCanvas();
+        if (window.lucide) lucide.createIcons();
+
+        try {
+          const hashMatch = window.location.hash.match(/room=([A-Za-z0-9]+)/i);
+          const queryMatch = window.location.search.match(/room=([A-Za-z0-9]+)/i);
+          const roomParam = (hashMatch && hashMatch[1]) || (queryMatch && queryMatch[1]);
+          if (roomParam) {
+            el.joinRoomInput.value = roomParam.toUpperCase();
+            el.lobbyModal.classList.remove('hidden');
+            joinOnlineRoom(roomParam);
+          }
+        } catch (e) {}
+      };
+    })();
+  </script>
+</body>
+</html>
