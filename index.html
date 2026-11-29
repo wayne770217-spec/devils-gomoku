@@ -7,7 +7,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
 
@@ -458,7 +458,7 @@
         <div class="rounded-xl bg-[#f3ecdc] border border-[#d8cbb8] p-4 space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-sm font-black text-[#3a2c24]">建立新房間（執黑先手）</span>
-            <span class="text-[11px] font-bold text-[#4d6178] bg-[#e3e9f0] border border-[#8a9bb0]/50 px-2 py-0.5 rounded">免伺服器 P2P</span>
+            <span class="text-[11px] font-bold text-[#4d6178] bg-[#e3e9f0] border border-[#8a9bb0]/50 px-2 py-0.5 rounded">免伺服器雲端連線</span>
           </div>
           <p class="text-xs text-[#6e5a4b] leading-relaxed font-medium">
             產生專屬 6 碼房間編號與對戰連結，分享給朋友即可跨裝置連線對戰。雙方下注點數全程保密。
@@ -648,7 +648,11 @@
       const BOARD_SIZE = 15;
       const COL_LABELS = 'ABCDEFGHIJKLMNO'.split('');
       const LABELS = ['A', 'B', 'C'];
-      const PEER_PREFIX = 'devils-gomoku-s3e13-';
+      const MQTT_TOPIC_PREFIX = 'devils-gomoku-s3e13-v12';
+      const MQTT_BROKERS = [
+        { name: 'EMQX 節點', url: 'wss://broker.emqx.io:8084/mqtt' },
+        { name: 'HiveMQ 備援節點', url: 'wss://broker.hivemq.com:8884/mqtt' }
+      ];
 
       const SoundFX = {
         ctx: null,
@@ -717,9 +721,10 @@
         history: [],
         hoverCell: null,
         highlightCandidateIdx: -1,
-        // Online P2P state
-        peer: null,
-        conn: null,
+        // Online MQTT state
+        mqttClient: null,
+        brokerIdx: 0,
+        joinRetryTimer: null,
         roomCode: null,
         isHost: false,
         opponentConnected: false,
@@ -900,11 +905,12 @@
       }
 
       function buildShareUrl(code) {
+        const b = state.brokerIdx || 0;
         try {
           const base = window.location.href.split('#')[0].split('?')[0];
-          return `${base}#room=${code}`;
+          return `${base}#room=${code}&b=${b}`;
         } catch (e) {
-          return `#room=${code}`;
+          return `#room=${code}&b=${b}`;
         }
       }
 
@@ -1586,15 +1592,24 @@
       }
 
       // ==========================================
-      // Online P2P Multiplayer (PeerJS)
+      // Online Multiplayer (Dual-Broker MQTT over WSS)
+      // Works reliably on GitHub Pages & Mobile 4G/5G!
       // ==========================================
       function cleanupPeer() {
+        if (state.joinRetryTimer) {
+          clearInterval(state.joinRetryTimer);
+          state.joinRetryTimer = null;
+        }
         try {
-          if (state.conn) state.conn.close();
-          if (state.peer) state.peer.destroy();
+          if (state.mqttClient) {
+            if (state.roomCode && state.opponentConnected) {
+              const pubTopic = `${MQTT_TOPIC_PREFIX}/${state.roomCode}/${state.isHost ? 'host' : 'guest'}`;
+              state.mqttClient.publish(pubTopic, JSON.stringify({ type: 'LEAVE' }));
+            }
+            state.mqttClient.end(true);
+          }
         } catch (e) {}
-        state.conn = null;
-        state.peer = null;
+        state.mqttClient = null;
         state.roomCode = null;
         state.isHost = false;
         state.opponentConnected = false;
@@ -1603,20 +1618,95 @@
       }
 
       function sendPeerMessage(payload) {
-        if (state.conn && state.conn.open) {
-          try {
-            state.conn.send(payload);
-          } catch (e) {
-            showToast('連線訊息傳送失敗', 'error');
-          }
+        if (!state.mqttClient || !state.mqttClient.connected || !state.roomCode) return;
+        const pubTopic = `${MQTT_TOPIC_PREFIX}/${state.roomCode}/${state.isHost ? 'host' : 'guest'}`;
+        try {
+          state.mqttClient.publish(pubTopic, JSON.stringify(payload), { qos: 1 });
+        } catch (e) {
+          showToast('連線訊息傳送失敗', 'error');
         }
       }
 
-      function createOnlineRoom() {
-        if (typeof Peer === 'undefined') {
-          showToast('連線模組載入失敗，請確認網路連線或改用 AI / 同機模式', 'error');
+      function connectMqttWithFailover(code, isHost, preferredBrokerIdx, onReady, onFail) {
+        if (typeof mqtt === 'undefined') {
+          onFail('連線模組載入失敗，請確認網路連線。');
           return;
         }
+
+        const order = preferredBrokerIdx === 1 ? [1, 0] : [0, 1];
+        let attempt = 0;
+
+        function tryNext() {
+          if (attempt >= order.length) {
+            onFail('所有公用連線節點暫時無法連線，請確認網路未封鎖 WebSocket 或改用 AI / 同機模式。');
+            return;
+          }
+          const idx = order[attempt++];
+          const broker = MQTT_BROKERS[idx];
+          const clientId = `dg_${isHost ? 'h' : 'g'}_${code}_${Math.random().toString(36).slice(2, 8)}`;
+
+          let settled = false;
+          let client;
+          try {
+            client = mqtt.connect(broker.url, {
+              clientId,
+              clean: true,
+              connectTimeout: 5000,
+              reconnectPeriod: 2500,
+              keepalive: 30
+            });
+          } catch (e) {
+            tryNext();
+            return;
+          }
+
+          const fallbackTimeout = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              try { client.end(true); } catch (e) {}
+              tryNext();
+            }
+          }, 5500);
+
+          client.on('connect', () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(fallbackTimeout);
+            state.mqttClient = client;
+            state.brokerIdx = idx;
+
+            const subTopic = `${MQTT_TOPIC_PREFIX}/${code}/${isHost ? 'guest' : 'host'}`;
+            client.subscribe(subTopic, { qos: 1 }, (err) => {
+              if (err) {
+                try { client.end(true); } catch (e) {}
+                tryNext();
+                return;
+              }
+              onReady(client, broker);
+            });
+          });
+
+          client.on('message', (_topic, buf) => {
+            try {
+              const msg = JSON.parse(buf.toString());
+              handlePeerMessage(msg);
+            } catch (e) {}
+          });
+
+          client.on('error', () => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(fallbackTimeout);
+              try { client.end(true); } catch (e) {}
+              tryNext();
+            }
+          });
+        }
+
+        tryNext();
+      }
+
+      function createOnlineRoom() {
         cleanupPeer();
         const code = generateRoomCode();
         state.roomCode = code;
@@ -1626,46 +1716,32 @@
         el.generatedRoomCode.textContent = code;
         el.shareLinkInput.value = buildShareUrl(code);
         el.createdRoomBox.classList.remove('hidden');
-        el.hostStatusText.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#c97455] animate-ping"></span> 正在建立房間節點...';
+        el.hostStatusText.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#c97455] animate-ping"></span> 正在連線至雲端配對節點...';
 
-        try {
-          const peer = new Peer(PEER_PREFIX + code);
-          state.peer = peer;
-
-          peer.on('open', () => {
-            el.hostStatusText.innerHTML = '<span class="w-2 h-2 rounded-full bg-[#687b92] animate-pulse"></span> 房間已開啟！等待對手輸入編號或點擊連結加入...';
+        connectMqttWithFailover(
+          code,
+          true,
+          0,
+          (_client, broker) => {
+            el.shareLinkInput.value = buildShareUrl(code);
+            el.hostStatusText.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#687b92] animate-pulse"></span> 已連上 ${broker.name}！等待對手輸入編號或點擊連結加入...`;
             el.roomBadgeText.textContent = `房間 ${code}`;
             el.roomBadgeBtn.classList.remove('hidden');
             el.roomBadgeBtn.classList.add('flex');
-            try { window.history.replaceState(null, '', `#room=${code}`); } catch (e) {}
+            try { window.history.replaceState(null, '', `#room=${code}&b=${state.brokerIdx}`); } catch (e) {}
             showToast(`房間 ${code} 已建立！快分享連結給朋友`, 'success');
-          });
-
-          peer.on('connection', (conn) => {
-            if (state.conn && state.conn.open) {
-              conn.close();
-              return;
-            }
-            setupConnectionHandlers(conn, true);
-          });
-
-          peer.on('error', (err) => {
-            el.hostStatusText.innerHTML = `<span class="text-[#b54834]">連線節點暫時無法使用（${err.type || '網路受限'}），可先使用 AI 或同機模式體驗。</span>`;
+          },
+          (errMsg) => {
+            el.hostStatusText.innerHTML = `<span class="text-[#b54834]">${errMsg}</span>`;
             showToast('線上配對服務連線受限', 'error');
-          });
-        } catch (e) {
-          el.hostStatusText.innerHTML = '<span class="text-[#b54834]">無法初始化線上連線，請改用 AI 或同機雙人模式。</span>';
-        }
+          }
+        );
       }
 
-      function joinOnlineRoom(rawCode) {
+      function joinOnlineRoom(rawCode, preferredBrokerIdx = 0) {
         const code = (rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (code.length < 4) {
           showToast('請輸入正確的房間編號', 'error');
-          return;
-        }
-        if (typeof Peer === 'undefined') {
-          showToast('連線模組載入失敗，請確認網路連線', 'error');
           return;
         }
 
@@ -1677,59 +1753,76 @@
         el.joinStatusText.classList.remove('hidden');
         el.joinStatusText.textContent = `正在連線至房間 ${code}...`;
 
-        try {
-          const peer = new Peer();
-          state.peer = peer;
-
-          peer.on('open', () => {
-            const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
-            setupConnectionHandlers(conn, false);
-          });
-
-          peer.on('error', (err) => {
-            el.joinStatusText.textContent = `無法加入房間 ${code}（請確認房主已在線上或編號是否正確）`;
+        connectMqttWithFailover(
+          code,
+          false,
+          preferredBrokerIdx,
+          (_client, broker) => {
+            el.joinStatusText.textContent = `已連上 ${broker.name}，正在呼叫房主加入房間 ${code}...`;
+            sendPeerMessage({ type: 'JOIN_HELLO' });
+            let tries = 0;
+            state.joinRetryTimer = setInterval(() => {
+              if (state.opponentConnected) {
+                clearInterval(state.joinRetryTimer);
+                state.joinRetryTimer = null;
+                return;
+              }
+              tries++;
+              if (tries > 10) {
+                clearInterval(state.joinRetryTimer);
+                state.joinRetryTimer = null;
+                el.joinStatusText.textContent = `找不到房間 ${code}（請確認房主頁面仍開著，或編號是否正確）`;
+                return;
+              }
+              sendPeerMessage({ type: 'JOIN_HELLO' });
+            }, 2000);
+          },
+          (errMsg) => {
+            el.joinStatusText.textContent = errMsg;
             showToast('加入房間失敗', 'error');
-          });
-        } catch (e) {
-          el.joinStatusText.textContent = '無法建立連線，請檢查瀏覽器網路權限。';
-        }
-      }
-
-      function setupConnectionHandlers(conn, isHost) {
-        state.conn = conn;
-
-        conn.on('open', () => {
-          state.opponentConnected = true;
-          el.roomBadgeText.textContent = `房間 ${state.roomCode}`;
-          el.roomBadgeBtn.classList.remove('hidden');
-          el.roomBadgeBtn.classList.add('flex');
-          el.lobbyModal.classList.add('hidden');
-          showToast(isHost ? '對手已加入房間！對局開始（你執黑先手）' : '已成功加入房間！對局開始（你執白後手）', 'success');
-          if (isHost) {
-            sendPeerMessage({
-              type: 'ROOM_CONFIG',
-              timerEnabled: state.timerEnabled,
-              timerSeconds: state.timerSeconds
-            });
           }
-          resetGameState('online', { myColor: isHost ? 'black' : 'white' });
-        });
-
-        conn.on('data', (msg) => {
-          handlePeerMessage(msg);
-        });
-
-        conn.on('close', () => {
-          state.opponentConnected = false;
-          showToast('對手已離開房間或斷線', 'error');
-          renderAll();
-        });
+        );
       }
 
       function handlePeerMessage(msg) {
         if (!msg || !msg.type) return;
 
-        if (msg.type === 'ROOM_CONFIG' && !state.isHost) {
+        if (msg.type === 'JOIN_HELLO' && state.isHost) {
+          if (state.opponentConnected) {
+            // Re-ack in case guest missed first ack
+            sendPeerMessage({
+              type: 'JOIN_ACK',
+              timerEnabled: state.timerEnabled,
+              timerSeconds: state.timerSeconds
+            });
+            return;
+          }
+          state.opponentConnected = true;
+          sendPeerMessage({
+            type: 'JOIN_ACK',
+            timerEnabled: state.timerEnabled,
+            timerSeconds: state.timerSeconds
+          });
+          el.lobbyModal.classList.add('hidden');
+          showToast('對手已加入房間！對局開始（你執黑先手）', 'success');
+          resetGameState('online', { myColor: 'black' });
+        } else if (msg.type === 'JOIN_ACK' && !state.isHost) {
+          if (state.opponentConnected) return;
+          if (state.joinRetryTimer) {
+            clearInterval(state.joinRetryTimer);
+            state.joinRetryTimer = null;
+          }
+          state.opponentConnected = true;
+          state.timerEnabled = Boolean(msg.timerEnabled);
+          state.timerSeconds = clampTimerSeconds(msg.timerSeconds);
+          syncTimerConfigUI();
+          el.roomBadgeText.textContent = `房間 ${state.roomCode}`;
+          el.roomBadgeBtn.classList.remove('hidden');
+          el.roomBadgeBtn.classList.add('flex');
+          el.lobbyModal.classList.add('hidden');
+          showToast('已成功加入房間！對局開始（你執白後手）', 'success');
+          resetGameState('online', { myColor: 'white' });
+        } else if (msg.type === 'ROOM_CONFIG' && !state.isHost) {
           state.timerEnabled = Boolean(msg.timerEnabled);
           state.timerSeconds = clampTimerSeconds(msg.timerSeconds);
           syncTimerConfigUI();
@@ -1787,8 +1880,22 @@
         } else if (msg.type === 'REMATCH') {
           showToast('對手發起再來一局！', 'success');
           resetGameState('online', { myColor: state.myColor });
+        } else if (msg.type === 'LEAVE') {
+          state.opponentConnected = false;
+          stopStageTimer();
+          showToast('對手已離開房間', 'error');
+          renderAll();
         }
       }
+
+      window.addEventListener('beforeunload', () => {
+        if (state.mqttClient && state.roomCode && state.opponentConnected) {
+          try {
+            const pubTopic = `${MQTT_TOPIC_PREFIX}/${state.roomCode}/${state.isHost ? 'host' : 'guest'}`;
+            state.mqttClient.publish(pubTopic, JSON.stringify({ type: 'LEAVE' }));
+          } catch (e) {}
+        }
+      });
 
       // ==========================================
       // Bidding UI Builders (v1.1 On-Board + Synced Sidebar)
@@ -2845,13 +2952,15 @@
         if (window.lucide) lucide.createIcons();
 
         try {
-          const hashMatch = window.location.hash.match(/room=([A-Za-z0-9]+)/i);
-          const queryMatch = window.location.search.match(/room=([A-Za-z0-9]+)/i);
-          const roomParam = (hashMatch && hashMatch[1]) || (queryMatch && queryMatch[1]);
+          const fullStr = `${window.location.search}&${window.location.hash}`;
+          const roomMatch = fullStr.match(/room=([A-Za-z0-9]+)/i);
+          const brokerMatch = fullStr.match(/[&#?]b=([01])/i);
+          const roomParam = roomMatch && roomMatch[1];
+          const brokerParam = brokerMatch ? parseInt(brokerMatch[1], 10) : 0;
           if (roomParam) {
             el.joinRoomInput.value = roomParam.toUpperCase();
             el.lobbyModal.classList.remove('hidden');
-            joinOnlineRoom(roomParam);
+            joinOnlineRoom(roomParam, brokerParam);
           }
         } catch (e) {}
       };
